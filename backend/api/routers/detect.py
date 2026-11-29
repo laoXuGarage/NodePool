@@ -1,7 +1,8 @@
 """Detection batch control.
 
-Detection only judges existing pool nodes; these endpoints never trigger a
-pull, refresh, re-parse or subscription publish.
+Detection only judges existing pool nodes; this endpoint never triggers a
+pull, refresh or re-parse. A cleanly completed cycle republishes once through
+the composition-root hook, the same way the scheduled job does.
 """
 import asyncio
 
@@ -10,8 +11,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from backend.api.deps import protected
 from backend.database import db
 from backend.detect import service as detect_service
+from backend.scheduler import manager
 
 router = APIRouter(prefix="/run")
+
+
+async def _run_manual_detect() -> None:
+    result = await detect_service.run_cycle(reason="manual")
+    manager.republish_after_detect(result)
 
 
 @router.post("", dependencies=protected)
@@ -22,7 +29,7 @@ async def run_cycle():
     if not db.row("SELECT COUNT(*) AS c FROM nodes n JOIN airports a ON a.id=n.airport_id"
                   " WHERE a.enabled=1")["c"]:
         raise HTTPException(status_code=409, detail="缓存池为空")
-    asyncio.create_task(detect_service.run_cycle(reason="manual"))
+    asyncio.create_task(_run_manual_detect())
     return {"ok": True, "started": True}
 
 

@@ -57,8 +57,15 @@ async def job_detect() -> None:
     except Exception as exc:
         db.append_log("ERROR", "检测", f"检测周期异常退出：{exc}")
         return
-    # A cleanly completed cycle republishes once from the fresh results.
-    # Stopped/failed cycles keep the previous valid subscription untouched.
+    republish_after_detect(result)
+
+
+def republish_after_detect(result: dict | None) -> None:
+    """Composition-root hook: republish once after a cleanly completed cycle.
+
+    Shared by the scheduled job and the manual detect API. Stopped/failed cycles
+    keep the previous valid subscription untouched; a publish failure only logs.
+    """
     if result and result.get("ok") and not result.get("stopped"):
         try:
             builder.publish(reason="detect-complete", batch_id=result.get("batch_id"))
