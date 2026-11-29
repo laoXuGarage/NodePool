@@ -18,10 +18,10 @@ services:
     ports:
       - "${NODEPOOL_PORT:-11020}:8080"
     volumes:
-      - ${NODEPOOL_ROOT:-/vol1/1000/docker/compose/nodepool}/data:/data
-      - ${NODEPOOL_ROOT:-/vol1/1000/docker/compose/nodepool}/config:/config
-      - ${NODEPOOL_ROOT:-/vol1/1000/docker/compose/nodepool}/logs:/logs
-      - ${NODEPOOL_ROOT:-/vol1/1000/docker/compose/nodepool}/backup:/backup
+      - ${NODEPOOL_DATA_ROOT:-/opt/nodepool}/data:/data
+      - ${NODEPOOL_DATA_ROOT:-/opt/nodepool}/config:/config
+      - ${NODEPOOL_DATA_ROOT:-/opt/nodepool}/logs:/logs
+      - ${NODEPOOL_DATA_ROOT:-/opt/nodepool}/backup:/backup
     networks:
       - nodepool-bridge
     healthcheck:

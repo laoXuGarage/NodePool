@@ -21,13 +21,14 @@
 ## 快速开始（Docker Compose，推荐）
 
 ```bash
-# 1. 准备目录并拉取 compose 与环境样例
-mkdir -p /vol1/1000/docker/compose/nodepool
-cd /vol1/1000/docker/compose/nodepool
+# 1. 准备 compose 文件目录（位置随意，与数据目录无关）并拉取文件
+mkdir -p /opt/nodepool
+cd /opt/nodepool
 curl -fsSLO https://raw.githubusercontent.com/laoXuGarage/NodePool/main/docker-compose.yml
 curl -fsSL  https://raw.githubusercontent.com/laoXuGarage/NodePool/main/.env.example -o .env
 
-# 2. 编辑 .env：至少改 NODEPOOL_ADMIN_PASSWORD 与 NODEPOOL_SECRET
+# 2. 编辑 .env：至少改 NODEPOOL_ADMIN_PASSWORD 与 NODEPOOL_SECRET；
+#    数据持久化目录由 NODEPOOL_DATA_ROOT 指定，默认 /opt/nodepool，可改到数据盘。
 
 # 3. 启动
 docker compose up -d
@@ -41,16 +42,16 @@ docker compose up -d
 | --- | --- | --- |
 | `NODEPOOL_IMAGE` | `ghcr.io/laoxugarage/nodepool:latest` | 镜像地址，可锁定为版本标签 |
 | `NODEPOOL_PORT` | `11020` | 宿主机端口（容器内为 `8080`） |
-| `NODEPOOL_ROOT` | `/vol1/1000/docker/compose/nodepool` | 持久化根目录 |
+| `NODEPOOL_DATA_ROOT` | `/opt/nodepool` | 持久化数据根目录（data/config/logs/backup 挂到其下），与 compose 文件目录分离 |
 | `NODEPOOL_ADMIN_PASSWORD` | `nodepool` | 首次登录管理密码，登录后可在后台修改 |
 | `NODEPOOL_SECRET` | 内置默认值 | 会话签名密钥，生产环境务必改为随机串 |
 | `NODEPOOL_TEST_ENGINE` | `mihomo` | `mihomo` 全协议检测；`tcp` 仅连通性 |
 | `TZ` | `Asia/Shanghai` | 时区 |
 
-持久化目录结构：
+持久化目录结构（`NODEPOOL_DATA_ROOT` 下）：
 
 ```
-NODEPOOL_ROOT/
+NODEPOOL_DATA_ROOT/
 ├── data/     # SQLite 数据库、订阅输出
 ├── config/   # 配置与内核工作目录
 ├── logs/     # 运行日志

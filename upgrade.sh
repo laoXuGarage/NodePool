@@ -5,7 +5,9 @@
 #        npup /path/to/dir    -> upgrade a project living elsewhere
 set -euo pipefail
 
-DEFAULT_DIR="/vol1/1000/docker/compose/nodepool"
+# Default directory holding docker-compose.yml and .env (the compose files).
+# The persistent data directory is configured separately via NODEPOOL_DATA_ROOT in .env.
+DEFAULT_DIR="/opt/nodepool"
 TARGET_TAG=""
 if [ $# -gt 0 ] && printf '%s' "$1" | grep -Eq '^v?[0-9]+\.[0-9]+\.[0-9]+$'; then
   case "$1" in v*) TARGET_TAG="$1" ;; *) TARGET_TAG="v$1" ;; esac
