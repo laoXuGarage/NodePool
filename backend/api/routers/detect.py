@@ -15,6 +15,11 @@ from backend.scheduler import manager
 
 router = APIRouter(prefix="/run")
 
+# Strong references to background detect tasks. asyncio only keeps weak refs to
+# scheduled tasks; dropping the reference lets the GC collect the coroutine mid-
+# run and cancel it. The done_callback releases the reference once it finishes.
+_bg_tasks: set[asyncio.Task] = set()
+
 
 async def _run_manual_detect() -> None:
     result = await detect_service.run_cycle(reason="manual")
@@ -29,7 +34,9 @@ async def run_cycle():
     if not db.row("SELECT COUNT(*) AS c FROM nodes n JOIN airports a ON a.id=n.airport_id"
                   " WHERE a.enabled=1")["c"]:
         raise HTTPException(status_code=409, detail="缓存池为空")
-    asyncio.create_task(_run_manual_detect())
+    task = asyncio.create_task(_run_manual_detect())
+    _bg_tasks.add(task)
+    task.add_done_callback(_bg_tasks.discard)
     return {"ok": True, "started": True}
 
 

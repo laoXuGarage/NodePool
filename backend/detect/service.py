@@ -303,6 +303,10 @@ async def _run_cycle(group_ids: list[int] | None = None, reason: str = "schedule
                               f"{cycle_label}完成：已处理 {counters['done']}/{state.total}")
             return {"ok": True, "batch_id": batch_id, "processed": counters["done"],
                     "total": state.total, "stopped": stopped, "reason": reason}
+        except asyncio.CancelledError:
+            completed_cleanly = False
+            db.append_log("WARN", "检测", "检测任务被取消，保留上一份有效结果")
+            raise
         except CycleStopped:
             completed_cleanly = False
             db.execute(
@@ -330,6 +334,16 @@ async def _run_cycle(group_ids: list[int] | None = None, reason: str = "schedule
             state.phase = "空闲"
             state.batch_id = None
             state.current_groups = []
+            # Clear the leftover progress snapshot so a finished/aborted cycle
+            # does not keep showing a stale partial bar on refresh.
+            state.done = 0
+            state.total = 0
+            state.group_progress = []
+            state.current = None
+            state.started_at = None
+            state.block_index = 0
+            state.blocks = 0
+            state.block_size = 0
             # A failed/stopped cycle never publishes; publishing is the publish chain's job.
 
 
