@@ -1,0 +1,55 @@
+"""Detection batch control.
+
+Detection only judges existing pool nodes; these endpoints never trigger a
+pull, refresh, re-parse or subscription publish.
+"""
+import asyncio
+
+from fastapi import APIRouter, Depends, HTTPException
+
+from backend.api.deps import protected
+from backend.database import db
+from backend.detect import service as detect_service
+
+router = APIRouter(prefix="/run")
+
+
+@router.post("", dependencies=protected)
+async def run_cycle():
+    state = detect_service.state
+    if state.running or state.deferred:
+        raise HTTPException(status_code=409, detail="检测批次正在运行或等待测速完成")
+    if not db.row("SELECT COUNT(*) AS c FROM nodes n JOIN airports a ON a.id=n.airport_id"
+                  " WHERE a.enabled=1")["c"]:
+        raise HTTPException(status_code=409, detail="缓存池为空")
+    asyncio.create_task(detect_service.run_cycle(reason="manual"))
+    return {"ok": True, "started": True}
+
+
+@router.post("/pause", dependencies=protected)
+async def pause_cycle():
+    res = detect_service.state.request_pause()
+    if not res.get("ok"):
+        raise HTTPException(status_code=409, detail=res.get("error") or "操作失败")
+    return res
+
+
+@router.post("/resume", dependencies=protected)
+async def resume_cycle():
+    res = detect_service.state.request_resume()
+    if not res.get("ok"):
+        raise HTTPException(status_code=409, detail=res.get("error") or "操作失败")
+    return res
+
+
+@router.post("/stop", dependencies=protected)
+async def stop_cycle():
+    res = detect_service.state.request_stop()
+    if not res.get("ok"):
+        raise HTTPException(status_code=409, detail=res.get("error") or "操作失败")
+    return res
+
+
+@router.get("/runtime", dependencies=protected)
+async def runtime():
+    return detect_service.state.as_dict()
