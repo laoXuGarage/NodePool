@@ -121,6 +121,12 @@ async def _test_business(node: dict, group: dict, global_sem, node_lock, counter
             counters["done"] += 1
             counters["ok"] += 1 if agg["ok"] else 0
             counters["groups"][group["name"]] = counters["groups"].get(group["name"], 0) + 1
+            # Mirror the running total live so the progress bar advances during the
+            # cycle; previously this was only assigned once after the whole gather.
+            state.done = counters["done"]
+            if state.batch_id is not None and counters["done"] % 10 == 0:
+                db.execute("UPDATE batches SET processed_count=? WHERE id=?",
+                           (counters["done"], state.batch_id))
             for item in state.group_progress:
                 if item["name"] == group["name"]:
                     item["done"] = counters["groups"][group["name"]]
