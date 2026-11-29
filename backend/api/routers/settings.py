@@ -17,8 +17,6 @@ SETTING_KEYS = [
     "request_interval_min_ms", "request_interval_max_ms", "test_timeout",
     "test_interval_minutes", "test_on_start", "history_days",
     "dispersion_mask", "detect_attempts", "detect_pass_min",
-    "sub_publish_enabled", "sub_publish_time", "sub_publish_mode",
-    "sub_publish_interval_minutes",
     "speed_enabled", "speed_primary_sources", "speed_connections", "speed_parallel_nodes", "speed_warmup_seconds",
     "speed_sample_seconds", "speed_connect_timeout", "speed_total_timeout",
     "speed_retry", "speed_schedule_enabled", "speed_timezone",
@@ -76,13 +74,5 @@ async def update_settings(payload: SettingsIn):
     if "request_interval_min_ms" in data or "request_interval_max_ms" in data:
         if db.get_int("request_interval_max_ms") < db.get_int("request_interval_min_ms"):
             db.set_setting("request_interval_max_ms", db.get_int("request_interval_min_ms"))
-    if any(k.startswith("sub_publish_") for k in data):
-        nxt = None
-        if db.get("sub_publish_enabled", "0") == "1":
-            nxt = manager.next_publish_at()
-        if nxt:
-            db.set_setting("sub_publish_next_at", nxt.strftime("%Y-%m-%d %H:%M:%S"))
-        else:
-            db.execute("DELETE FROM settings WHERE key='sub_publish_next_at'")
     db.append_log("INFO", "设置", f"设置已更新，共 {len(data)} 项")
     return {"ok": True}

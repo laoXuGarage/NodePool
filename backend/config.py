@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 
 APP_NAME = "NodePool"
-VERSION = "v1.000"
+VERSION = "v1.001"
 
 DATA_DIR = Path(os.getenv("NODEPOOL_DATA_DIR", "./data")).resolve()
 CONFIG_DIR = Path(os.getenv("NODEPOOL_CONFIG_DIR", str(DATA_DIR / "config"))).resolve()
@@ -122,10 +122,6 @@ DEFAULT_SETTINGS = {
     "sub_filter_keywords": "",
     "sub_filter_speed_levels": "",
     "sub_required_groups": "",
-    "sub_publish_enabled": "0",
-    "sub_publish_time": "04:30",
-    "sub_publish_mode": "time",              # time = 每天固定时刻 / interval = 固定间隔
-    "sub_publish_interval_minutes": "180",
     # 下载测速
     "speed_enabled": "1",
     "speed_primary_sources": "3",

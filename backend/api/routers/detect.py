@@ -18,7 +18,7 @@ router = APIRouter(prefix="/run")
 async def run_cycle():
     state = detect_service.state
     if state.running or state.deferred:
-        raise HTTPException(status_code=409, detail="检测批次正在运行或等待测速完成")
+        raise HTTPException(status_code=409, detail="检测正在运行或等待测速完成")
     if not db.row("SELECT COUNT(*) AS c FROM nodes n JOIN airports a ON a.id=n.airport_id"
                   " WHERE a.enabled=1")["c"]:
         raise HTTPException(status_code=409, detail="缓存池为空")

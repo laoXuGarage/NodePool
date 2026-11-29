@@ -59,7 +59,7 @@ class DetectState:
 
     def request_pause(self) -> dict:
         if not self.running or self.stop_requested:
-            return {"ok": False, "error": "当前没有可暂停的检测批次"}
+            return {"ok": False, "error": "当前没有可暂停的检测"}
         if self.paused:
             return {"ok": True, "already": True, **self.as_dict()}
         if self.pause_event is None:
@@ -71,7 +71,7 @@ class DetectState:
 
     def request_resume(self) -> dict:
         if not self.running or not self.paused:
-            return {"ok": False, "error": "当前没有已暂停的检测批次"}
+            return {"ok": False, "error": "当前没有已暂停的检测"}
         if self.pause_event is None:
             self.pause_event = asyncio.Event()
         self.pause_event.set()
@@ -81,7 +81,7 @@ class DetectState:
 
     def request_stop(self) -> dict:
         if not self.running:
-            return {"ok": False, "error": "当前没有正在运行的检测批次"}
+            return {"ok": False, "error": "当前没有正在运行的检测"}
         self.stop_requested = True
         self.paused = False
         self.phase = "正在停止"

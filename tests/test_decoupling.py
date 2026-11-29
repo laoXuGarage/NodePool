@@ -61,8 +61,9 @@ def test_speed_source_never_triggers_fetch_detect_or_publish():
         assert "builder.publish" not in text
 
 
-def test_publish_job_does_not_force_detection():
+def test_detect_republish_does_not_pull_airports():
+    """After a completed detect cycle the scheduler may republish once, but
+    that detect/republish path must never pull airports."""
     manager = (BACKEND / "scheduler" / "manager.py").read_text(encoding="utf-8")
-    publish_job = manager.split("async def job_publish")[1].split("# ----")[0]
-    assert "run_cycle" not in publish_job
-    assert "fetch_airport" not in publish_job
+    detect_job = manager.split("async def job_detect")[1].split("# ----")[0]
+    assert "fetch_airport" not in detect_job

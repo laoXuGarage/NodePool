@@ -39,10 +39,6 @@ async function save() {
       dispersion_mask: Number(form.value.dispersion_mask),
       detect_attempts: Number(form.value.detect_attempts),
       detect_pass_min: Number(form.value.detect_pass_min),
-      sub_publish_enabled: !!Number(form.value.sub_publish_enabled),
-      sub_publish_time: form.value.sub_publish_time,
-      sub_publish_mode: form.value.sub_publish_mode,
-      sub_publish_interval_minutes: Number(form.value.sub_publish_interval_minutes),
     })
     ElMessage.success('设置已保存')
     await load()
@@ -91,7 +87,7 @@ onMounted(load)
 <template>
   <div class="np-page" v-loading="loading">
     <h2 class="np-page-title">系统设置</h2>
-    <div class="np-page-desc">检测只判断当前节点池中的节点；拉取、检测、筛选、发布四条链路独立运行，互不触发。</div>
+    <div class="np-page-desc">检测只判断当前节点池中的节点；一轮检测完成后自动按延迟门槛与标签筛选生成订阅，单点补测达标后也会并入订阅。</div>
 
     <el-row :gutter="16">
       <el-col :md="14" :xs="24">
@@ -143,13 +139,13 @@ onMounted(load)
                 <el-form-item label="检测超时 (秒)"><el-input-number v-model="form.test_timeout" :min="1" :max="60" style="width:100%" /></el-form-item>
               </el-col>
               <el-col :span="12">
-                <el-form-item label="检测批次间隔 (分钟)"><el-input-number v-model="form.test_interval_minutes" :min="1" :max="1440" style="width:100%" /></el-form-item>
+                <el-form-item label="检测间隔 (分钟)"><el-input-number v-model="form.test_interval_minutes" :min="1" :max="1440" style="width:100%" /></el-form-item>
               </el-col>
             </el-row>
             <el-form-item label="重启后立即检测">
               <el-switch v-model="form.test_on_start" active-value="1" inactive-value="0" />
               <span class="np-muted" style="margin-left:10px">
-                开启：重启后约 40 秒自动跑一次完整检测；关闭：等一个批次间隔到点再自动检测，期间仍可手动运行。
+                开启：重启后约 40 秒自动跑一次完整检测；关闭：等一个检测间隔到点再自动检测，期间仍可手动运行。
               </span>
             </el-form-item>
             <el-row :gutter="12">
@@ -167,32 +163,6 @@ onMounted(load)
                 </el-form-item>
               </el-col>
             </el-row>
-          </el-form>
-        </div>
-
-        <div class="np-card" style="padding:20px">
-          <div class="np-section-title">订阅发布</div>
-          <el-form label-width="120px" size="default">
-            <el-form-item label="定时发布">
-              <el-switch v-model="form.sub_publish_enabled" active-value="1" inactive-value="0" />
-            </el-form-item>
-            <el-form-item label="发布方式">
-              <el-radio-group v-model="form.sub_publish_mode">
-                <el-radio value="time">每天固定时刻</el-radio>
-                <el-radio value="interval">固定间隔</el-radio>
-              </el-radio-group>
-            </el-form-item>
-            <el-form-item v-if="form.sub_publish_mode === 'interval'" label="发布间隔 (分钟)">
-              <el-input-number v-model="form.sub_publish_interval_minutes" :min="5" :max="1440"
-                               :step="30" style="width:200px" />
-            </el-form-item>
-            <el-form-item label="发布时间" v-if="form.sub_publish_mode === 'time'">
-              <el-time-picker v-model="form.sub_publish_time" format="HH:mm" value-format="HH:mm"
-                              placeholder="04:30" style="width:200px" />
-            </el-form-item>
-            <div class="np-muted">
-              定时发布只按当前节点结果重新筛选并生成订阅，不会先跑检测；修改业务延迟门槛后可直接重新筛选，无需重新检测。
-            </div>
           </el-form>
         </div>
       </el-col>

@@ -248,7 +248,7 @@ onUnmounted(() => { if (mq) mq.removeEventListener('change', syncMobile) })
                       class="np-filter-box np-filter-compact"
                       placeholder="例如：剩余流量 官网，过期 某机场" />
             <div class="np-filter-foot">
-              <span class="np-muted">命中机场名 / 节点名 / 服务器地址的节点，或勾选标签对应的节点，不会进入订阅；不影响机场拉取与业务检测。保存后点「立即重新生成」或等下次定时发布生效。</span>
+              <span class="np-muted">命中机场名 / 节点名 / 服务器地址的节点，或勾选标签对应的节点，不会进入订阅；不影响机场拉取与业务检测。保存后点「立即重新生成」，或等下一轮检测完成后自动生效。</span>
               <div class="np-flex" />
               <el-button size="small" :loading="saving" @click="save">保存过滤规则</el-button>
             </div>

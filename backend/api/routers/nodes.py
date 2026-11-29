@@ -135,9 +135,18 @@ async def node_detail(node_id: int):
 
 @router.post("/{node_id}/test", dependencies=protected)
 async def test_node(node_id: int, payload: NodeTestIn | None = None):
-    """On-demand detection for one node. Does not publish afterwards."""
+    """On-demand detection for one node, then republish from fresh results.
+
+    Republish is a full re-filter over the pool: qualifying nodes enter the
+    subscription, others keep their prior state; this never overwrites the
+    rest of the published list with only the tested node.
+    """
     result = await detect_service.test_single_node(
         node_id, payload.group_ids if payload else None)
     if not result.get("ok"):
         raise HTTPException(status_code=400, detail=result.get("error") or "节点检测失败")
+    try:
+        builder.publish(reason="single-node")
+    except Exception as exc:
+        db.append_log("WARN", "下发", f"单点补测后自动下发失败：{exc}")
     return result

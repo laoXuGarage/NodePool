@@ -753,7 +753,7 @@ def publish(reason: str = "manual", batch_id: int | None = None) -> dict:
     previous = meta()
     if not out_nodes and previous.get("nodes"):
         db.append_log("WARN", "下发",
-                      "本批次没有可下发的节点（已达标的节点可能全部被下发过滤排除），保留原有订阅不变")
+                      "本次没有可下发的节点（已达标的节点可能全部被下发过滤排除），保留原有订阅不变")
         try:
             # 仍按未过滤的达标节点记录快照，保证下拉/评分曲线不因过滤出现断点
             record_share_snapshot(nodes, batch_id, reason, total_nodes=stats.get("total"))
@@ -789,10 +789,9 @@ def publish(reason: str = "manual", batch_id: int | None = None) -> dict:
     db.set_setting("sub_node_count", str(len(out_nodes)))
     reason_cn = {
         "airport toggle": "机场启停", "manual": "手动", "manual rebuild": "手动重建",
-        "restore": "数据库恢复", "schedule": "定时检测", "scheduled publish": "定时下发",
+        "restore": "数据库恢复", "schedule": "定时检测",
+        "detect-complete": "检测完成", "single-node": "单点补测",
     }.get(reason, reason)
-    if str(reason).startswith("batch#"):
-        reason_cn = "批次 #" + str(reason)[6:]
     filtered_note = f"，过滤 {len(dropped)} 个" if dropped else ""
     db.append_log("INFO", "下发",
                   f"订阅已下发（{len(out_nodes)} 个节点{filtered_note}，原因：{reason_cn}）")

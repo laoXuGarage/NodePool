@@ -36,7 +36,7 @@ async function resume() {
   try { await api.post('/api/run/resume', {}); await load(true) } catch (e) { ElMessage.error(e.message) }
 }
 async function stop() {
-  try { await ElMessageBox.confirm('确定停止当前检测批次吗？已完成的结果会保留。', '停止检测', { type: 'warning' }) }
+  try { await ElMessageBox.confirm('确定停止当前检测吗？已完成的结果会保留。', '停止检测', { type: 'warning' }) }
   catch { return }
   try { await api.post('/api/run/stop', {}); await load(true) } catch (e) { ElMessage.error(e.message) }
 }

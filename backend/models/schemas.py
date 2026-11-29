@@ -79,10 +79,6 @@ class SettingsIn(BaseModel):
     dispersion_mask: Optional[int] = None
     detect_attempts: Optional[int] = Field(default=None, ge=1, le=10)
     detect_pass_min: Optional[int] = Field(default=None, ge=1, le=10)
-    sub_publish_enabled: Optional[bool] = None
-    sub_publish_time: Optional[str] = Field(default=None, pattern=r"^[0-2][0-9]:[0-5][0-9]$")
-    sub_publish_mode: Optional[str] = Field(default=None, pattern=r"^(time|interval)$")
-    sub_publish_interval_minutes: Optional[int] = Field(default=None, ge=5, le=1440)
     speed_enabled: Optional[bool] = None
     speed_connections: Optional[int] = Field(default=None, ge=1, le=8)
     speed_parallel_nodes: Optional[int] = Field(default=None, ge=1, le=8)

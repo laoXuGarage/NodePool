@@ -201,7 +201,7 @@ async function showLogs(row) {
 
 async function remove(row) {
   await ElMessageBox.confirm(
-    `删除机场「${row.name}」后，其 ${row.node_count} 个缓存节点与拉取历史会被移除，检测历史保留。检测批次需重新运行以获得新订阅。`,
+    `删除机场「${row.name}」后，其 ${row.node_count} 个缓存节点与拉取历史会被移除，检测历史保留。需重新运行检测以获得新订阅。`,
     '确认删除', { type: 'warning' })
   try {
     const res = await api.del(`/api/airports/${row.id}`)
@@ -372,7 +372,7 @@ onUnmounted(() => { if (mq) mq.removeEventListener('change', syncMobile) })
           <span class="np-muted" style="margin-left:8px">每天该时刻拉取一次</span>
         </el-form-item>
         <div class="np-muted" style="margin:-6px 0 14px 96px">
-          两者可以同时生效（谁先到谁先拉）；<b>间隔填 0 且定时留空</b> 时该机场完全不会自动拉取，只在你点「立即拉取」（或首次配置后手动触发）时才拉。检测批次不会触发机场拉取，只读本地缓存。
+          两者可以同时生效（谁先到谁先拉）；<b>间隔填 0 且定时留空</b> 时该机场完全不会自动拉取，只在你点「立即拉取」（或首次配置后手动触发）时才拉。检测不会触发机场拉取，只读本地缓存。
         </div>
         <div class="np-muted" style="margin:-6px 0 0 96px">启用/停用请在列表中的开关操作。</div>
       </el-form>

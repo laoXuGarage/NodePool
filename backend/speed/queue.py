@@ -266,7 +266,7 @@ class SpeedQueue:
                         pass
                     continue
                 if runtime_state.detect_running() or (gate.owner and gate.owner != "speed"):
-                    waiting_for = "检测批次" if runtime_state.detect_running() else (gate.label or "节点检测")
+                    waiting_for = "检测" if runtime_state.detect_running() else (gate.label or "节点检测")
                     for job in ready:
                         job.status = "waiting"
                         job.message = f"等待{waiting_for}完成"

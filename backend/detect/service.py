@@ -184,7 +184,7 @@ def _commit_outcomes(batch_id: int, outcomes: dict) -> None:
 async def run_cycle(group_ids: list[int] | None = None, reason: str = "schedule") -> dict:
     """Run a detection cycle over the current pool. Does not fetch or publish."""
     if state.running:
-        return {"ok": False, "error": "已有检测批次正在运行", "batch_id": state.batch_id}
+        return {"ok": False, "error": "已有检测正在运行", "batch_id": state.batch_id}
     if not await gate.try_acquire("detect", "节点检测"):
         async with state.defer_lock:
             if state.deferred:
@@ -206,10 +206,11 @@ async def run_cycle(group_ids: list[int] | None = None, reason: str = "schedule"
 
 async def _run_cycle(group_ids: list[int] | None = None, reason: str = "schedule") -> dict:
     if state.running:
-        return {"ok": False, "error": "已有检测批次正在运行", "batch_id": state.batch_id}
+        return {"ok": False, "error": "已有检测正在运行", "batch_id": state.batch_id}
     groups = due_groups(ids=group_ids)
     if not groups:
         return {"ok": False, "error": "没有启用的业务标签"}
+    cycle_label = "定时检测" if reason == "schedule" else "手动检测"
     # Candidates are read from the current pool only; no pull/refresh happens here.
     nodes = db.rows(
         """SELECT n.id, n.airport_id, n.raw_name, n.protocol, n.server, n.port, n.params,
@@ -243,7 +244,7 @@ async def _run_cycle(group_ids: list[int] | None = None, reason: str = "schedule
         )
         state.batch_id = batch_id
         db.append_log("INFO", "检测",
-                      f"批次 #{batch_id} 开始：{len(nodes)} 个节点 × {len(groups)} 个业务")
+                      f"{cycle_label}开始：{len(nodes)} 个节点 × {len(groups)} 个业务")
         counters = {"done": 0, "ok": 0, "groups": {}}
         state.group_progress = [
             {"name": g["name"], "ident": g["ident"], "done": 0, "total": len(nodes)}
@@ -283,7 +284,7 @@ async def _run_cycle(group_ids: list[int] | None = None, reason: str = "schedule
                     (db.now(), counters["done"], batch_id),
                 )
                 db.append_log("INFO", "检测",
-                              f"批次 #{batch_id} 已停止：已处理 {counters['done']}/{state.total}，"
+                              f"检测已停止：已处理 {counters['done']}/{state.total}，"
                               "保留上一份有效结果")
             else:
                 # Unified write: only now are results/labels persisted.
@@ -293,7 +294,7 @@ async def _run_cycle(group_ids: list[int] | None = None, reason: str = "schedule
                     (db.now(), counters["done"], batch_id),
                 )
                 db.append_log("INFO", "检测",
-                              f"批次 #{batch_id} 完成：已处理 {counters['done']}/{state.total}")
+                              f"{cycle_label}完成：已处理 {counters['done']}/{state.total}")
             return {"ok": True, "batch_id": batch_id, "processed": counters["done"],
                     "total": state.total, "stopped": stopped, "reason": reason}
         except CycleStopped:
@@ -306,12 +307,12 @@ async def _run_cycle(group_ids: list[int] | None = None, reason: str = "schedule
                     "processed": counters["done"], "total": state.total}
         except Exception as exc:
             completed_cleanly = False
-            state.last_error = "检测批次失败，请查看系统日志"
+            state.last_error = "检测失败，请查看系统日志"
             db.execute(
                 "UPDATE batches SET finished_at=?, status='failed', note=? WHERE id=?",
                 (db.now(), state.last_error[:500], batch_id),
             )
-            db.append_log("ERROR", "检测", f"批次 #{batch_id} 失败：{state.last_error}（{exc}）")
+            db.append_log("ERROR", "检测", f"检测失败：{state.last_error}（{exc}）")
             return {"ok": False, "batch_id": batch_id, "error": state.last_error}
         finally:
             state.running = False
@@ -329,7 +330,7 @@ async def _run_cycle(group_ids: list[int] | None = None, reason: str = "schedule
 async def test_single_node(node_id: int, group_ids: list[int] | None = None) -> dict:
     """On-demand detection for one node, reusing the same engine and gate."""
     if state.running:
-        return {"ok": False, "error": "已有检测批次在运行，请完成后重试"}
+        return {"ok": False, "error": "已有检测在运行，请完成后重试"}
     if not await gate.try_acquire("detect", "节点检测"):
         return {"ok": False, "deferred": True, "error": f"{gate.label}进行中，节点检测已延迟"}
     try:
