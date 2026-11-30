@@ -344,7 +344,7 @@ onUnmounted(() => {
               <el-radio-button v-for="o in LOG_LEVEL_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</el-radio-button>
             </el-radio-group>
           </div>
-          <el-table :data="filteredLogs" size="small" height="100%">
+          <el-table :data="filteredLogs" size="small" max-height="520">
             <el-table-column label="时间" width="120">
               <template #default="{ row }">{{ formatTs(row.ts) }}</template>
             </el-table-column>
@@ -418,5 +418,10 @@ onUnmounted(() => {
 .np-trend-legend .c-node { background: #cbd5e1; }
 .np-trend-legend .c-avail { background: #4682B4; }
 .np-trend-legend .c-pub { background: #10B981; }
+/* 仪表盘：卡片按内容自然高度堆叠，不被弹性拉伸均分；日志表带高度上限内部滚动 */
+.np-page .el-row { align-items: flex-start; }
+.np-page .el-col > .np-card { flex: 0 0 auto; }
+.log-card { flex: 0 0 auto; }
+.log-card :deep(.el-table) { flex: 0 1 auto; }
 @media (max-width: 1100px) { .np-stat-row { grid-template-columns: repeat(2, 1fr); } }
 </style>
