@@ -57,8 +57,36 @@ const SPEED_STATUS_META = {
   normal: '正常测速', excluded: '人工排除', pending: '待测速',
   source_failed: '源异常', error: '测速异常', stale: '已过期'
 }
-const LINE_COLORS = ['#10B981', '#4682B4', '#E9C46A', '#8B5CF6', '#EF4444',
-  '#06B6D4', '#EC4899', '#64748B']
+// 评分走势配色：颜色跟机场最新评分排名走，前五名按 优/良/中/差/劣 的等级色排列，
+// 第 6 名起补一批色相差距明显的扩展色，保证相邻排名也能一眼区分。
+const RANK_COLORS = [
+  '#16A34A', // 优
+  '#2563EB', // 良
+  '#CA8A04', // 中
+  '#EA580C', // 差
+  '#DC2626', // 劣
+  '#8B5CF6', '#06B6D4', '#DB2777', '#475569', '#65A30D', '#0F766E', '#B45309', '#7C3AED'
+]
+
+function latestScoreOf(airport, pts) {
+  for (let i = pts.length - 1; i >= 0; i -= 1) {
+    const v = pts[i].scores?.[airport.id]
+    if (v !== null && v !== undefined && !Number.isNaN(Number(v))) return Number(v)
+  }
+  return null
+}
+
+function rankColorMap(airports, pts) {
+  const ranked = [...airports].sort((a, b) => {
+    const av = latestScoreOf(a, pts)
+    const bv = latestScoreOf(b, pts)
+    if (av === null && bv === null) return a.id - b.id
+    if (av === null) return 1
+    if (bv === null) return -1
+    return bv - av || a.id - b.id
+  })
+  return new Map(ranked.map((a, i) => [a.id, RANK_COLORS[i % RANK_COLORS.length]]))
+}
 
 function totalColor(total) {
   if (total == null) return '#64748b'
@@ -76,9 +104,10 @@ const chartGeom = computed(() => {
   const W = 720, H = 180, PL = 36, PR = 116, PT = 14, PB = 24
   const x = i => PL + (W - PL - PR) * (pts.length === 1 ? 0.5 : i / (pts.length - 1))
   const y = v => PT + (H - PT - PB) * (1 - v / 100)
-  const series = trend.value.airports.map((a, idx) => ({
+  const colors = rankColorMap(trend.value.airports, pts)
+  const series = trend.value.airports.map((a) => ({
     ...a,
-    color: LINE_COLORS[idx % LINE_COLORS.length],
+    color: colors.get(a.id),
     points: pts.map((p, i) => [x(i), y(p.scores[a.id] == null ? NaN : p.scores[a.id])])
   }))
   // 末端点标签：贴在每条线最后一个有效点旁，按点垂直对齐；同位置标签纵向避让居中堆叠。
