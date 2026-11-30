@@ -1,4 +1,5 @@
 """HTTP API aggregation."""
+from collections import Counter, defaultdict
 from fastapi import APIRouter, Depends
 
 from backend.api import auth
@@ -8,7 +9,9 @@ from backend.api.routers import (airports, auth as auth_router, detect, groups, 
 from backend.database import db
 from backend.detect import service as detect_service
 from backend.publish import builder
+from backend.services import airport_score
 from backend.services import runtime_state
+from backend.speed import speedtest
 
 api = APIRouter(prefix="/api")
 
@@ -57,6 +60,45 @@ async def dashboard(days: int = 7):
         if aid is not None:
             available_by_airport[aid] = available_by_airport.get(aid, 0) + 1
 
+    # 业务检测通过 / 判定计数（按机场）
+    pass_by_airport: dict[int, int] = Counter()
+    check_by_airport: dict[int, int] = Counter()
+    for nid, per in results.items():
+        aid = node_airport.get(nid)
+        if aid is None:
+            continue
+        for res in per.values():
+            check_by_airport[aid] += 1
+            if res["ok"]:
+                pass_by_airport[aid] += 1
+
+    # 下载能力：仅纳入有效测速节点的等级分；排除 / 待测 / 失败不计分
+    speeds = speedtest.speed_map()
+    excluded_airports = {r["id"] for r in db.rows(
+        "SELECT id, speed_excluded FROM airports") if r["speed_excluded"]}
+    download_by_airport: dict[int, list[float]] = defaultdict(list)
+    speed_status_by_airport: dict[int, Counter] = defaultdict(Counter)
+    for nid, state in speeds.items():
+        aid = node_airport.get(nid)
+        if aid is None:
+            continue
+        status = state.get("status", "pending")
+        speed_status_by_airport[aid][status] += 1
+        if status == "ok" and state.get("grade") in airport_score.GRADE_SCORE:
+            download_by_airport[aid].append(airport_score.GRADE_SCORE[state["grade"]])
+
+    # 长期稳定性：近 7 轮完整批次快照的合格率均值；无历史则回退当前合格率
+    complete_history = builder.share_history(days=7, complete_only=True)
+    hist_ratio_by_airport: dict[int, list[float]] = defaultdict(list)
+    for point in complete_history:
+        for aid_str, snap in point["airports"].items():
+            pool = snap["pool_count"]
+            if pool:
+                hist_ratio_by_airport[int(aid_str)].append(snap["published_count"] / pool * 100)
+    stability_by_airport = {
+        aid: round(sum(v) / len(v), 1) for aid, v in hist_ratio_by_airport.items()
+    }
+
     groups = db.rows("SELECT id, name, ident, sort_order FROM test_groups WHERE enabled=1 "
                      "ORDER BY sort_order, id")
     group_pass: dict[int, int] = {}
@@ -67,14 +109,47 @@ async def dashboard(days: int = 7):
     logs = db.rows("SELECT * FROM logs ORDER BY id DESC LIMIT 12")
     last_batch = db.row("SELECT * FROM batches ORDER BY id DESC LIMIT 1")
 
-    airport_list = [
-        {"id": a["id"], "name": a["name"], "enabled": bool(a["enabled"]),
-         "pool_count": a["node_count"], "node_count": a["node_count"],
-         "last_status": a["last_status"],
-         "available_count": available_by_airport.get(a["id"], 0),
-         "published_count": published_by_airport.get(a["id"], 0)}
-        for a in airports_rows
-    ]
+    def _speed_status(aid: int) -> str:
+        if aid in excluded_airports:
+            return "excluded"
+        counter = speed_status_by_airport.get(aid)
+        if not counter:
+            return "pending"
+        if counter.get("ok"):
+            return "normal"
+        if counter.get("source_failed"):
+            return "source_failed"
+        if counter.get("error"):
+            return "error"
+        if counter.get("stale"):
+            return "stale"
+        return "pending"
+
+    airport_list = []
+    for a in airports_rows:
+        aid = a["id"]
+        pool = a["node_count"]
+        published = published_by_airport.get(aid, 0)
+        qualified_ratio = round(published / pool * 100, 1) if pool else None
+        # 无历史轮次时，稳定性回退当前合格率
+        stability = stability_by_airport.get(aid, qualified_ratio)
+        score = airport_score.score_airport(
+            node_count=pool,
+            pass_count=pass_by_airport.get(aid, 0),
+            check_count=check_by_airport.get(aid, 0),
+            published_count=published,
+            download_scores=download_by_airport.get(aid, []),
+            stability_score=stability,
+        )
+        airport_list.append({
+            "id": aid, "name": a["name"], "enabled": bool(a["enabled"]),
+            "pool_count": pool, "node_count": pool,
+            "last_status": a["last_status"],
+            "available_count": available_by_airport.get(aid, 0),
+            "published_count": published,
+            "speed_status": _speed_status(aid),
+            "score": score,
+        })
     enabled_airports = [a for a in airports_rows if a["enabled"]]
     return {
         "nodes_total": nodes_total,

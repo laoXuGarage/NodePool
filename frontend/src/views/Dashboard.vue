@@ -14,6 +14,23 @@ const runtime = computed(() => (data.value?.runtime) || {})
 const progress = computed(() => runtime.value.progress || 0)
 const running = computed(() => !!runtime.value.running)
 
+const SUGGESTION_META = {
+  renew: { label: '建议续订', type: 'success' },
+  watch: { label: '观察', type: 'warning' },
+  drop: { label: '不建议', type: 'danger' }
+}
+const SPEED_STATUS_META = {
+  normal: '正常测速', excluded: '人工排除', pending: '待测速',
+  source_failed: '源异常', error: '测速异常', stale: '已过期'
+}
+function totalColor(total) {
+  if (total == null) return '#64748b'
+  if (total >= 80) return '#10B981'
+  if (total >= 60) return '#E9C46A'
+  return '#EF4444'
+}
+function dimText(v) { return v == null ? '—' : v }
+
 async function load(silent = false) {
   if (!silent) loading.value = true
   try {
@@ -123,26 +140,51 @@ onUnmounted(() => {
 
         <div class="np-card" style="padding:20px;margin-top:16px">
           <div class="np-section-title">
-            机场节点分布
+            机场评分
+            <span class="np-muted" style="font-weight:400">业务可用 30% · 下发合格 40% · 下载能力 10% · 长期稳定 20%</span>
             <div class="np-flex" />
             <el-button size="small" plain @click="rebuild">按当前结果重新生成订阅</el-button>
           </div>
           <el-table :data="data?.airports || []" size="small">
             <el-table-column prop="name" label="机场" min-width="140" show-overflow-tooltip />
-            <el-table-column label="节点" width="80" align="right">
-              <template #default="{ row }">{{ row.pool_count ?? row.node_count }}</template>
-            </el-table-column>
-            <el-table-column label="有标签" width="80" align="right">
-              <template #default="{ row }">{{ row.available_count }}</template>
-            </el-table-column>
-            <el-table-column label="已入选" width="80" align="right">
-              <template #default="{ row }">{{ row.published_count }}</template>
-            </el-table-column>
-            <el-table-column label="状态" width="90">
+            <el-table-column label="总分" width="92" align="center">
               <template #default="{ row }">
-                <el-tag v-if="row.last_status === 'error'" type="danger" size="small">拉取失败</el-tag>
-                <el-tag v-else-if="row.last_status === 'ok'" type="success" size="small">正常</el-tag>
-                <el-tag v-else type="info" size="small">未拉取</el-tag>
+                <span class="np-score-total" :style="{ color: totalColor(row.score?.total) }">
+                  {{ row.score?.total == null ? '—' : row.score.total }}
+                </span>
+              </template>
+            </el-table-column>
+            <el-table-column label="业务可用" width="84" align="center">
+              <template #default="{ row }">{{ dimText(row.score?.dimensions?.availability) }}</template>
+            </el-table-column>
+            <el-table-column label="下发合格" width="84" align="center">
+              <template #default="{ row }">{{ dimText(row.score?.dimensions?.qualified) }}</template>
+            </el-table-column>
+            <el-table-column label="下载能力" width="84" align="center">
+              <template #default="{ row }">{{ dimText(row.score?.dimensions?.download) }}</template>
+            </el-table-column>
+            <el-table-column label="长期稳定" width="84" align="center">
+              <template #default="{ row }">{{ dimText(row.score?.dimensions?.stability) }}</template>
+            </el-table-column>
+            <el-table-column label="测速状态" width="96">
+              <template #default="{ row }">
+                <el-tag size="small" :type="row.speed_status === 'normal' ? 'success' : 'info'">
+                  {{ SPEED_STATUS_META[row.speed_status] || row.speed_status || '—' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="评价" width="80" align="center">
+              <template #default="{ row }">
+                <span class="np-muted">{{ row.score?.complete ? '完整' : '部分' }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="续订建议" width="100">
+              <template #default="{ row }">
+                <el-tag v-if="row.score?.suggestion" size="small"
+                         :type="SUGGESTION_META[row.score.suggestion].type">
+                  {{ SUGGESTION_META[row.score.suggestion].label }}
+                </el-tag>
+                <span v-else class="np-muted">—</span>
               </template>
             </el-table-column>
           </el-table>
@@ -188,6 +230,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.np-score-total { font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
 .np-stat-row {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
