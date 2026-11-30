@@ -10,6 +10,19 @@ let mq = null
 let timer = null
 function syncMobile(e) { isMobile.value = e.matches }
 
+const logList = ref([])
+const logLevelFilter = ref('')
+const LOG_LEVEL_OPTIONS = [
+  { value: '', label: '全部' },
+  { value: 'INFO', label: '信息' },
+  { value: 'WARN', label: '警告' },
+  { value: 'ERROR', label: '错误' }
+]
+const filteredLogs = computed(() => {
+  if (!logLevelFilter.value) return logList.value
+  return logList.value.filter(r => String(r.level).toUpperCase() === logLevelFilter.value)
+})
+
 const runtime = computed(() => (data.value?.runtime) || {})
 const progress = computed(() => runtime.value.progress || 0)
 const running = computed(() => !!runtime.value.running)
@@ -18,11 +31,6 @@ const SUGGESTION_META = {
   renew: { label: '建议续订', type: 'success' },
   watch: { label: '观察', type: 'warning' },
   drop: { label: '不建议', type: 'danger' }
-}
-const DATA_STATUS_META = {
-  sufficient: { label: '充分', type: 'success' },
-  partial: { label: '不足', type: 'warning' },
-  insufficient: { label: '严重不足', type: 'danger' }
 }
 function statusTip(score) {
   if (!score) return ''
@@ -65,7 +73,7 @@ const trend = computed(() => data.value?.score_trend || { airports: [], points: 
 const chartGeom = computed(() => {
   const pts = trend.value.points
   if (!pts.length) return null
-  const W = 720, H = 180, PL = 36, PR = 12, PT = 14, PB = 24
+  const W = 720, H = 180, PL = 36, PR = 116, PT = 14, PB = 24
   const x = i => PL + (W - PL - PR) * (pts.length === 1 ? 0.5 : i / (pts.length - 1))
   const y = v => PT + (H - PT - PB) * (1 - v / 100)
   const series = trend.value.airports.map((a, idx) => ({
@@ -73,7 +81,22 @@ const chartGeom = computed(() => {
     color: LINE_COLORS[idx % LINE_COLORS.length],
     points: pts.map((p, i) => [x(i), y(p.scores[a.id] == null ? NaN : p.scores[a.id])])
   }))
-  return { W, H, PL, PR, PT, PB, x, y, series, pts }
+  // 末端点标签：贴在每条线最后一个有效点旁，按点垂直对齐；同位置标签纵向避让居中堆叠。
+  const ends = []
+  for (const s of series) {
+    let last = null
+    for (const pt of s.points) if (!Number.isNaN(pt[1])) last = pt
+    if (last) ends.push({ id: s.id, name: s.name, color: s.color, lx: last[0], ly: last[1] })
+  }
+  ends.sort((a, b) => a.ly - b.ly)
+  for (let i = 1; i < ends.length; i++) {
+    if (ends[i].ly - ends[i - 1].ly < 16) ends[i].ly = Math.min(ends[i - 1].ly + 16, H - PB)
+  }
+  for (const e of ends) {
+    e.anchor = 'start'
+    e.tx = e.lx + 8
+  }
+  return { W, H, PL, PR, PT, PB, x, y, series, pts, ends }
 })
 
 function linePath(points) {
@@ -97,6 +120,12 @@ async function load(silent = false) {
     data.value = await api.get('/api/dashboard')
   } catch (e) { if (!silent) ElMessage.error(e.message) }
   finally { loading.value = false }
+}
+
+async function loadLogs() {
+  try {
+    logList.value = await api.get('/api/logs?limit=100')
+  } catch { /* 日志面板独立容错，不影响主面板 */ }
 }
 
 async function startDetect() {
@@ -128,13 +157,16 @@ async function rebuild() {
 function trendPoints() {
   return (data.value?.share_history || []).slice(-12)
 }
+const trendMax = computed(() => Math.max(1, ...trendPoints().map(p => p.total_nodes || 0)))
+const trendH = v => Math.min(100, ((v || 0) / trendMax.value) * 100) + '%'
 
 onMounted(() => {
   mq = window.matchMedia('(max-width: 768px)')
   isMobile.value = mq.matches
   mq.addEventListener('change', syncMobile)
   load()
-  timer = setInterval(() => load(true), 8000)
+  loadLogs()
+  timer = setInterval(() => { load(true); loadLogs() }, 8000)
 })
 onUnmounted(() => {
   if (mq) mq.removeEventListener('change', syncMobile)
@@ -183,12 +215,15 @@ onUnmounted(() => {
           </div>
 
           <div class="np-detect-row">
-            <el-progress :percentage="progress" :stroke-width="14" />
-            <div class="np-muted" style="margin-top:6px">
-              阶段：{{ runtime.phase || '空闲' }} · 进度 {{ runtime.done || 0 }}/{{ runtime.total || 0 }}
-              <span v-if="runtime.deferred"> · 等待 {{ runtime.deferred_reason || '下载测速完成' }}</span>
+            <div class="np-progress-head">
+              <span>阶段：{{ runtime.phase || '空闲' }}</span>
+              <span class="np-muted">进度 {{ runtime.done || 0 }}/{{ runtime.total || 0 }}</span>
             </div>
-            <div class="np-muted">最近完成：{{ formatTs(runtime.last_cycle_at) }}</div>
+            <el-progress :percentage="progress" :stroke-width="10" :color="running ? '#0071e3' : '#c3ccd9'" />
+            <div class="np-detect-meta">
+              <span v-if="runtime.deferred" class="np-warn-text">等待 {{ runtime.deferred_reason || '下载测速完成' }}</span>
+              <span class="np-muted">最近完成：{{ formatTs(runtime.last_cycle_at) }}</span>
+            </div>
           </div>
 
           <div v-if="data?.groups?.length" class="np-group-chips">
@@ -206,52 +241,39 @@ onUnmounted(() => {
             <el-button size="small" plain @click="rebuild">按当前结果重新生成订阅</el-button>
           </div>
           <el-table :data="data?.airports || []" size="small">
-            <el-table-column label="机场" min-width="140" show-overflow-tooltip>
+            <el-table-column label="机场" min-width="132" show-overflow-tooltip>
               <template #default="{ row }">
-                <span :style="{ color: totalColor(row.score?.total), fontWeight: 600 }">{{ row.name }}</span>
+                <div class="np-row-main" :style="{ color: totalColor(row.score?.total) }">{{ row.name }}</div>
+                <div class="np-row-sub">
+                  <span>{{ SPEED_STATUS_META[row.speed_status] || row.speed_status || '—' }}</span>
+                  <span v-if="row.score?.active_days"> · {{ row.score.active_days }}天</span>
+                </div>
               </template>
             </el-table-column>
-            <el-table-column label="总分" width="92" align="center">
+            <el-table-column label="总分" width="64" align="center">
               <template #default="{ row }">
                 <span class="np-score-total" :style="{ color: totalColor(row.score?.total) }">
                   {{ row.score?.total == null ? '—' : row.score.total }}
                 </span>
               </template>
             </el-table-column>
-            <el-table-column label="业务可用" width="84" align="center">
+            <el-table-column label="业务" width="60" align="center">
               <template #default="{ row }">{{ dimText(row.score?.dimensions?.availability) }}</template>
             </el-table-column>
-            <el-table-column label="下发合格" width="84" align="center">
+            <el-table-column label="下发" width="60" align="center">
               <template #default="{ row }">{{ dimText(row.score?.dimensions?.qualified) }}</template>
             </el-table-column>
-            <el-table-column label="下载能力" width="84" align="center">
+            <el-table-column label="下载" width="60" align="center">
               <template #default="{ row }">
                 <span :title="downloadTip(row.score)">{{ dimText(row.score?.dimensions?.download) }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="长期稳定" width="84" align="center">
+            <el-table-column label="稳定" width="60" align="center">
               <template #default="{ row }">
                 <span :title="stabilityTip(row.score)">{{ dimText(row.score?.dimensions?.stability) }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="测速状态" width="96">
-              <template #default="{ row }">
-                <el-tag size="small" :type="row.speed_status === 'normal' ? 'success' : 'info'">
-                  {{ SPEED_STATUS_META[row.speed_status] || row.speed_status || '—' }}
-                </el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="数据状态" width="108" align="center">
-              <template #default="{ row }">
-                <el-tag v-if="row.score?.data_status" size="small"
-                         :type="DATA_STATUS_META[row.score.data_status].type"
-                         :title="statusTip(row.score)">
-                  {{ DATA_STATUS_META[row.score.data_status].label }}·{{ row.score.active_days }}天
-                </el-tag>
-                <span v-else class="np-muted">—</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="续订建议" width="100">
+            <el-table-column label="建议" width="76">
               <template #default="{ row }">
                 <el-tag v-if="row.score?.suggestion" size="small"
                          :type="SUGGESTION_META[row.score.suggestion].type"
@@ -278,28 +300,35 @@ onUnmounted(() => {
                 <circle v-for="(pt, i) in s.points" v-show="!Number.isNaN(pt[1])" :key="i"
                         :cx="pt[0]" :cy="pt[1]" r="3" :fill="s.color" />
               </g>
+              <text v-for="e in chartGeom.ends" :key="e.id"
+                    :x="e.tx" :y="e.ly" :text-anchor="e.anchor" dominant-baseline="middle"
+                    font-size="10" :fill="e.color">{{ e.name.length > 10 ? e.name.slice(0, 10) + '…' : e.name }}</text>
               <text v-for="(p, i) in chartGeom.pts"
                     v-show="chartGeom.pts.length <= 8 || i % Math.ceil(chartGeom.pts.length / 8) === 0"
                     :key="p.ts" :x="chartGeom.x(i)" :y="chartGeom.H - 6" text-anchor="middle"
                     font-size="10" fill="#64748b">{{ trendLabel(p.ts) }}</text>
             </svg>
-            <div class="np-chart-legend">
-              <span v-for="s in chartGeom.series" :key="s.id">
-                <i :style="{ background: s.color }" />{{ s.name }}
-              </span>
-            </div>
           </div>
           <div v-else class="np-empty" style="margin-top:14px">暂无评分历史，完成一轮检测后生成走势</div>
         </div>
 
         <div class="np-card" style="padding:20px;margin-top:16px">
           <div class="np-section-title">近期趋势</div>
-          <div v-if="trendPoints().length" class="np-trend">
-            <div v-for="p in trendPoints()" :key="p.ts" class="np-trend-item" :title="`${p.ts} 节点 ${p.total_nodes} · 入选 ${p.total_published} · 有标签 ${p.total_available}`">
-              <div class="np-trend-bar">
-                <span class="np-trend-pub" :style="{ height: Math.min(100, (p.total_published / Math.max(1, p.total_nodes)) * 100) + '%' }" />
+          <div v-if="trendPoints().length" class="np-trend-wrap">
+            <div class="np-trend">
+              <div v-for="p in trendPoints()" :key="p.ts" class="np-trend-item" :title="`${p.ts} 节点 ${p.total_nodes} · 有标签 ${p.total_available} · 入选 ${p.total_published}`">
+                <div class="np-trend-bar">
+                  <span class="np-trend-node" :style="{ height: trendH(p.total_nodes) }" />
+                  <span class="np-trend-avail" :style="{ height: trendH(p.total_available) }" />
+                  <span class="np-trend-pub" :style="{ height: trendH(p.total_published) }" />
+                </div>
+                <div class="np-trend-label">{{ p.total_published }}</div>
               </div>
-              <div class="np-trend-label">{{ p.total_published }}</div>
+            </div>
+            <div class="np-trend-legend">
+              <span><i class="c-node" />节点</span>
+              <span><i class="c-avail" />有标签</span>
+              <span><i class="c-pub" />入选</span>
             </div>
           </div>
           <div v-else class="np-empty">暂无历史快照</div>
@@ -308,19 +337,25 @@ onUnmounted(() => {
 
       <el-col :md="10" :xs="24">
         <div class="np-card log-card" style="padding:20px">
-          <div class="np-section-title">最近日志</div>
-          <el-table :data="data?.logs || []" size="small" height="100%">
-            <el-table-column label="时间" width="132">
+          <div class="np-section-title">
+            系统日志
+            <div class="np-flex" />
+            <el-radio-group v-model="logLevelFilter" size="small">
+              <el-radio-button v-for="o in LOG_LEVEL_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</el-radio-button>
+            </el-radio-group>
+          </div>
+          <el-table :data="filteredLogs" size="small" height="100%">
+            <el-table-column label="时间" width="120">
               <template #default="{ row }">{{ formatTs(row.ts) }}</template>
             </el-table-column>
-            <el-table-column label="级别" width="64">
+            <el-table-column label="级别" width="58">
               <template #default="{ row }">
                 <el-tag :type="row.level === 'ERROR' ? 'danger' : (row.level === 'WARN' ? 'warning' : 'info')" size="small">
                   {{ logLevelLabel(row.level) }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="来源" width="86">
+            <el-table-column label="来源" width="76">
               <template #default="{ row }">{{ logSourceLabel(row.source) }}</template>
             </el-table-column>
             <el-table-column prop="message" label="信息" show-overflow-tooltip />
@@ -335,9 +370,8 @@ onUnmounted(() => {
 .np-score-total { font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
 .np-score-trend { margin-top: 4px; }
 .np-chart-svg { width: 100%; height: 180px; display: block; }
-.np-chart-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
-.np-chart-legend span { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #334155; }
-.np-chart-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.np-row-main { font-weight: 600; color: #1f2937; line-height: 1.3; }
+.np-row-sub { font-size: 11px; color: #98a2b3; margin-top: 1px; }
 .np-stat-row {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -348,11 +382,15 @@ onUnmounted(() => {
 .np-stat-label { font-size: 12px; color: #64748b; }
 .np-stat-value { font-size: 26px; font-weight: 700; margin-top: 4px; }
 .np-detect-row { margin: 10px 0; }
+.np-progress-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 13px; }
+.np-detect-meta { display: flex; gap: 16px; margin-top: 8px; font-size: 12px; }
+.np-warn-text { color: #E9C46A; }
 .np-group-chips { margin-top: 8px; }
 .log-card { display: flex; flex-direction: column; }
 .log-card :deep(.el-table) { flex: 1 1 auto; min-height: 0; }
-.log-card :deep(.el-table td.el-table__cell) { padding: 7px 0; }
-.log-card :deep(.el-table .cell) { line-height: 1.4; }
+.log-card :deep(.el-table td.el-table__cell) { padding: 5px 0; }
+.log-card :deep(.el-table .cell) { line-height: 1.3; }
+.np-trend-wrap { display: flex; flex-direction: column; }
 .np-trend {
   display: flex;
   align-items: flex-end;
@@ -363,15 +401,22 @@ onUnmounted(() => {
 .np-trend-item { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .np-trend-bar {
   width: 100%;
-  max-width: 34px;
+  max-width: 40px;
   height: 80px;
   display: flex;
   align-items: flex-end;
-  background: #f1f5f9;
-  border-radius: 6px;
+  gap: 2px;
   overflow: hidden;
 }
-.np-trend-pub { width: 100%; background: #10B981; }
+.np-trend-node { flex: 1; background: #cbd5e1; border-radius: 2px 2px 0 0; }
+.np-trend-avail { flex: 1; background: #4682B4; border-radius: 2px 2px 0 0; }
+.np-trend-pub { flex: 1; background: #10B981; border-radius: 2px 2px 0 0; }
 .np-trend-label { font-size: 11px; color: #64748b; }
+.np-trend-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
+.np-trend-legend span { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: #334155; }
+.np-trend-legend i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+.np-trend-legend .c-node { background: #cbd5e1; }
+.np-trend-legend .c-avail { background: #4682B4; }
+.np-trend-legend .c-pub { background: #10B981; }
 @media (max-width: 1100px) { .np-stat-row { grid-template-columns: repeat(2, 1fr); } }
 </style>

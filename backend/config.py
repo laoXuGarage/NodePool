@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 
 APP_NAME = "NodePool"
-VERSION = "v1.015"
+VERSION = "v1.016"
 
 REPO_URL = "https://github.com/laoXuGarage/NodePool"
 UPDATE_CHECK_URL = "https://api.github.com/repos/laoXuGarage/NodePool/releases/latest"
