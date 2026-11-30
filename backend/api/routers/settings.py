@@ -50,7 +50,7 @@ async def update_settings(payload: SettingsIn):
     data = payload.model_dump(exclude_unset=True)
     if any(k.startswith("speed_grade_") for k in data):
         values = []
-        for key, default in (("excellent", 3), ("good", 1.5), ("poor", 0.5)):
+        for key, default in (("excellent", 5), ("good", 2), ("poor", 0.5)):
             raw = data.get(f"speed_grade_{key}", db.get(f"speed_grade_{key}", str(default)))
             values.append(float(raw or default))
         if not (values[0] > values[1] > values[2] > 0):
