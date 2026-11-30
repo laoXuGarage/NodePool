@@ -175,7 +175,7 @@ onUnmounted(() => {
         <div class="np-card" style="padding:20px;margin-top:16px">
           <div class="np-section-title">
             机场评分
-            <span class="np-muted" style="font-weight:400">业务可用 30% · 下发合格 40% · 下载能力 10% · 长期稳定 20%</span>
+            <span class="np-muted" style="font-weight:400">业务可用 20% · 下发合格 50% · 下载能力 10% · 长期稳定 20%</span>
             <div class="np-flex" />
             <el-button size="small" plain @click="rebuild">按当前结果重新生成订阅</el-button>
           </div>

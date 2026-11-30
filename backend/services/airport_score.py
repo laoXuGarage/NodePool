@@ -6,10 +6,10 @@ speed is never scored as zero.
 """
 
 WEIGHTS = {
-    "availability": 30,   # 业务可用性
-    "qualified": 40,      # 下发合格率
+    "availability": 20,   # 业务可用性
+    "qualified": 50,      # 下发合格率
     "download": 10,       # 下载能力
-    "stability": 20,     # 长期稳定性
+    "stability": 20,      # 长期稳定性
 }
 
 # 测速等级 -> 0-100 分（下载能力维度）

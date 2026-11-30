@@ -20,7 +20,7 @@ def test_full_weights_match_reference_example():
 
 
 def test_missing_download_renormalizes_weights():
-    # 无有效测速：剔除下载，剩余 30/40/20 归一化到 100%，不按 0 分处理
+    # 无有效测速：剔除下载，剩余 20/50/20 归一化到 100%，不按 0 分处理
     res = _score(node_count=10, pass_count=9, check_count=10, published_count=8,
                  download_scores=[], stability_score=90)
     assert res["dimensions"]["download"] is None
@@ -30,8 +30,8 @@ def test_missing_download_renormalizes_weights():
     # 归一化后下载权重为 0，其余权重合计约 100（一位小数四舍五入允许误差）
     assert res["weights"]["download"] == 0
     assert 99.5 <= round(sum(res["weights"].values()), 1) <= 100.5
-    # 90*30/90 + 80*40/90 + 90*20/90
-    expected = round(90 * 30 / 90 + 80 * 40 / 90 + 90 * 20 / 90, 1)
+    # 90*20/90 + 80*50/90 + 90*20/90
+    expected = round(90 * 20 / 90 + 80 * 50 / 90 + 90 * 20 / 90, 1)
     assert res["total"] == expected
 
 
