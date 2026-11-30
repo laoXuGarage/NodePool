@@ -19,6 +19,32 @@ const SUGGESTION_META = {
   watch: { label: '观察', type: 'warning' },
   drop: { label: '不建议', type: 'danger' }
 }
+const DATA_STATUS_META = {
+  sufficient: { label: '充分', type: 'success' },
+  partial: { label: '不足', type: 'warning' },
+  insufficient: { label: '严重不足', type: 'danger' }
+}
+function statusTip(score) {
+  if (!score) return ''
+  if (score.data_status !== 'sufficient') return '历史数据不足，分数仅供参考，不给出可靠续订结论'
+  if (!score.core_reliable) return '核心指标（业务/下发）数据缺失，结论仅供参考'
+  return ''
+}
+function downloadTip(score) {
+  const d = score?.download_detail
+  if (!d) return ''
+  return `测速质量 ${d.quality} · 速度表现 ${d.speed}`
+}
+function stabilityTip(score) {
+  const s = score?.stability_detail
+  if (!s) return ''
+  const parts = []
+  const name = { qualified: '下发', availability: '业务', download: '下载' }
+  for (const k of ['qualified', 'availability', 'download']) {
+    if (s[k]) parts.push(`${name[k]} 均值${s[k].mean} 波动${s[k].std}（${s[k].n}天）`)
+  }
+  return parts.join(' · ')
+}
 const SPEED_STATUS_META = {
   normal: '正常测速', excluded: '人工排除', pending: '待测速',
   source_failed: '源异常', error: '测速异常', stale: '已过期'
@@ -199,10 +225,14 @@ onUnmounted(() => {
               <template #default="{ row }">{{ dimText(row.score?.dimensions?.qualified) }}</template>
             </el-table-column>
             <el-table-column label="下载能力" width="84" align="center">
-              <template #default="{ row }">{{ dimText(row.score?.dimensions?.download) }}</template>
+              <template #default="{ row }">
+                <span :title="downloadTip(row.score)">{{ dimText(row.score?.dimensions?.download) }}</span>
+              </template>
             </el-table-column>
             <el-table-column label="长期稳定" width="84" align="center">
-              <template #default="{ row }">{{ dimText(row.score?.dimensions?.stability) }}</template>
+              <template #default="{ row }">
+                <span :title="stabilityTip(row.score)">{{ dimText(row.score?.dimensions?.stability) }}</span>
+              </template>
             </el-table-column>
             <el-table-column label="测速状态" width="96">
               <template #default="{ row }">
@@ -211,15 +241,21 @@ onUnmounted(() => {
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="评价" width="80" align="center">
+            <el-table-column label="数据状态" width="108" align="center">
               <template #default="{ row }">
-                <span class="np-muted">{{ row.score?.complete ? '完整' : '部分' }}</span>
+                <el-tag v-if="row.score?.data_status" size="small"
+                         :type="DATA_STATUS_META[row.score.data_status].type"
+                         :title="statusTip(row.score)">
+                  {{ DATA_STATUS_META[row.score.data_status].label }}·{{ row.score.active_days }}天
+                </el-tag>
+                <span v-else class="np-muted">—</span>
               </template>
             </el-table-column>
             <el-table-column label="续订建议" width="100">
               <template #default="{ row }">
                 <el-tag v-if="row.score?.suggestion" size="small"
-                         :type="SUGGESTION_META[row.score.suggestion].type">
+                         :type="SUGGESTION_META[row.score.suggestion].type"
+                         :title="statusTip(row.score)">
                   {{ SUGGESTION_META[row.score.suggestion].label }}
                 </el-tag>
                 <span v-else class="np-muted">—</span>

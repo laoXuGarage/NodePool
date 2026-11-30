@@ -13,17 +13,139 @@ from backend.publish import builder
 from backend.services import airport_score
 from backend.speed import speedtest
 
+WINDOW_DAYS = 7
 
-def _stability_by_airport() -> dict[int, float]:
-    """Mean publish ratio over the recent completed batches, per airport."""
-    complete_history = builder.share_history(days=7, complete_only=True)
-    ratios: dict[int, list[float]] = defaultdict(list)
-    for point in complete_history:
-        for aid_str, snap in point["airports"].items():
-            pool = snap["pool_count"]
-            if pool:
-                ratios[int(aid_str)].append(snap["published_count"] / pool * 100)
-    return {aid: round(sum(v) / len(v), 1) for aid, v in ratios.items()}
+
+def _bucket(ts: str) -> str:
+    """Local-time bucket: peak 17-24, day 08-17, night 00-08."""
+    if not ts or len(ts) < 13:
+        return "night"
+    hour = int(ts[11:13])
+    if 17 <= hour < 24:
+        return "peak"
+    if 8 <= hour < 17:
+        return "day"
+    return "night"
+
+
+def _day(ts: str) -> str:
+    return (ts or "")[:10]
+
+
+def _cutoff() -> str:
+    return (datetime.now().astimezone() - timedelta(days=WINDOW_DAYS)
+            ).strftime("%Y-%m-%d %H:%M:%S")
+
+
+_COMPLETE_BATCH = ("b.status = 'complete' AND b.target_count > 0 "
+                   "AND b.processed_count >= b.target_count")
+
+
+def _ratio_buckets(raw: dict | None) -> dict | None:
+    """{bucket: [passed, checked]} -> {bucket: 0-100 ratio}."""
+    if not raw:
+        return None
+    out = {}
+    for bucket, (passed, checked) in raw.items():
+        if checked:
+            out[bucket] = round(passed / checked * 100, 1)
+    return out or None
+
+
+def _daily_ratios(raw: dict | None) -> list[float]:
+    """{day: [passed, checked]} -> [daily 0-100 ratios]."""
+    if not raw:
+        return []
+    return [round(passed / checked * 100, 1)
+            for passed, checked in raw.values() if checked]
+
+
+def _aggregate_availability(node_airport: dict) -> tuple[dict, dict]:
+    """Business availability: time buckets and daily series over complete batches."""
+    buckets: dict[int, dict] = defaultdict(lambda: defaultdict(lambda: [0, 0]))
+    daily: dict[int, dict] = defaultdict(lambda: defaultdict(lambda: [0, 0]))
+    rows = db.rows(
+        f"""SELECT n.airport_id AS aid, r.ok, r.ts
+            FROM results r
+            JOIN batches b ON b.id = r.batch_id
+            JOIN nodes n ON n.id = r.node_id
+            WHERE r.ts >= ? AND {_COMPLETE_BATCH}""", (_cutoff(),))
+    for row in rows:
+        aid = row["aid"]
+        if aid is None:
+            continue
+        b = _bucket(row["ts"])
+        buckets[aid][b][1] += 1
+        if row["ok"]:
+            buckets[aid][b][0] += 1
+        d = daily[aid][_day(row["ts"])]
+        d[1] += 1
+        if row["ok"]:
+            d[0] += 1
+    return buckets, daily
+
+
+def _aggregate_qualified() -> tuple[dict, dict]:
+    """Publish qualification: time buckets and daily series over complete batches."""
+    buckets: dict[int, dict] = defaultdict(lambda: defaultdict(lambda: [0, 0]))
+    daily: dict[int, dict] = defaultdict(lambda: defaultdict(lambda: [0, 0]))
+    rows = db.rows(
+        f"""SELECT h.airport_id AS aid, h.pool_count, h.published_count, h.ts
+            FROM share_history h
+            JOIN batches b ON b.id = h.batch_id
+            WHERE h.ts >= ? AND {_COMPLETE_BATCH}""", (_cutoff(),))
+    for row in rows:
+        aid = row["aid"]
+        if not row["pool_count"]:
+            continue
+        b = _bucket(row["ts"])
+        buckets[aid][b][1] += row["pool_count"]
+        buckets[aid][b][0] += row["published_count"]
+        d = daily[aid][_day(row["ts"])]
+        d[1] += row["pool_count"]
+        d[0] += row["published_count"]
+    return buckets, daily
+
+
+def _aggregate_download(node_airport: dict) -> tuple[dict, dict]:
+    """Valid evening-peak speed runs: current quality/speed and daily speed series."""
+    thresholds = speedtest.grade_thresholds()
+    latest: dict[int, dict] = {}
+    daily: dict[int, list[float]] = defaultdict(list)
+    rows = db.rows(
+        """SELECT node_id, status, confidence, mb_per_s, sources_ok, sources_total,
+                  finished_at, id
+            FROM speed_runs
+            WHERE finished_at >= ? AND status IN ('ok','partial')
+              AND mb_per_s IS NOT NULL""", (_cutoff(),))
+    for row in rows:
+        aid = node_airport.get(row["node_id"])
+        if aid is None:
+            continue
+        finished = row["finished_at"] or ""
+        # Download relies on evening-peak valid data; no daytime/nighttime fiction.
+        if _bucket(finished) != "peak":
+            continue
+        speed = airport_score.speed_score_continuous(float(row["mb_per_s"]), thresholds)
+        quality = airport_score.download_quality(
+            row["sources_ok"], row["sources_total"],
+            row["confidence"] or "none", row["status"])
+        daily[aid].append(speed)
+        prev = latest.get(row["node_id"])
+        if prev is None or row["id"] > prev["id"]:
+            latest[row["node_id"]] = {"aid": aid, "quality": quality, "speed": speed}
+
+    current: dict[int, list[dict]] = defaultdict(list)
+    for run in latest.values():
+        current[run["aid"]].append({"quality": run["quality"], "speed": run["speed"]})
+    return current, daily
+
+
+def _core_days(aid: int, avail_daily: dict, qual_daily: dict) -> int:
+    """Days where both core metrics (availability and qualified) have a complete record."""
+    a = {d for d, v in avail_daily.get(aid, {}).items() if v[1]}
+    q = {d for d, v in qual_daily.get(aid, {}).items() if v[1]}
+    return len(a & q)
 
 
 def _speed_status(excluded: set[int], counters: dict[int, Counter], aid: int) -> str:
@@ -67,47 +189,50 @@ def compute_airport_scores() -> list[dict]:
         if aid is not None:
             available_by_airport[aid] += 1
 
-    pass_by_airport: Counter = Counter()
-    check_by_airport: Counter = Counter()
-    for nid, per in results.items():
-        aid = node_airport.get(nid)
-        if aid is None:
-            continue
-        for res in per.values():
-            check_by_airport[aid] += 1
-            if res["ok"]:
-                pass_by_airport[aid] += 1
+    avail_buckets_raw, avail_daily_raw = _aggregate_availability(node_airport)
+    qual_buckets_raw, qual_daily_raw = _aggregate_qualified()
+    download_current, download_daily = _aggregate_download(node_airport)
 
     speeds = speedtest.speed_map()
     excluded_airports = {r["id"] for r in db.rows(
         "SELECT id, speed_excluded FROM airports") if r["speed_excluded"]}
-    download_by_airport: dict[int, list[float]] = defaultdict(list)
     speed_status_by_airport: dict[int, Counter] = defaultdict(Counter)
     for nid, state in speeds.items():
         aid = node_airport.get(nid)
         if aid is None:
             continue
-        status = state.get("status", "pending")
-        speed_status_by_airport[aid][status] += 1
-        if status == "ok" and state.get("grade") in airport_score.GRADE_SCORE:
-            download_by_airport[aid].append(airport_score.GRADE_SCORE[state["grade"]])
-
-    stability_by_airport = _stability_by_airport()
+        speed_status_by_airport[aid][state.get("status", "pending")] += 1
 
     airport_list = []
     for a in airports_rows:
         aid = a["id"]
         pool = a["node_count"]
         published = published_by_airport.get(aid, 0)
-        qualified_ratio = round(published / pool * 100, 1) if pool else None
-        stability = stability_by_airport.get(aid, qualified_ratio)
+
+        avail_buckets = _ratio_buckets(avail_buckets_raw.get(aid))
+        qual_buckets = _ratio_buckets(qual_buckets_raw.get(aid))
+
+        dl_runs = download_current.get(aid)
+        if dl_runs:
+            download = {
+                "quality": round(sum(r["quality"] for r in dl_runs) / len(dl_runs), 1),
+                "speed": round(sum(r["speed"] for r in dl_runs) / len(dl_runs), 1),
+            }
+        else:
+            download = None
+
+        stability = {
+            "qualified": airport_score.stability_subject(_daily_ratios(qual_daily_raw.get(aid))),
+            "availability": airport_score.stability_subject(_daily_ratios(avail_daily_raw.get(aid))),
+            "download": airport_score.stability_subject(download_daily.get(aid)),
+        }
+
         score = airport_score.score_airport(
-            node_count=pool,
-            pass_count=pass_by_airport.get(aid, 0),
-            check_count=check_by_airport.get(aid, 0),
-            published_count=published,
-            download_scores=download_by_airport.get(aid, []),
-            stability_score=stability,
+            avail_buckets=avail_buckets,
+            qual_buckets=qual_buckets,
+            download=download,
+            stability=stability,
+            active_days=_core_days(aid, avail_daily_raw, qual_daily_raw),
         )
         airport_list.append({
             "id": aid, "name": a["name"], "enabled": bool(a["enabled"]),
