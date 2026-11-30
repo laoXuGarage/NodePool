@@ -265,7 +265,7 @@ onUnmounted(() => { if (mq) mq.removeEventListener('change', syncMobile) })
 
       <el-col :md="10" :xs="24">
         <!-- 列表：实际下发节点 / 关键词过滤命中 -->
-        <div class="np-card" style="padding:20px">
+        <div class="np-card node-list-card" style="padding:20px">
           <div class="np-section-title">
             节点清单
             <div class="np-flex" />
@@ -275,7 +275,7 @@ onUnmounted(() => { if (mq) mq.removeEventListener('change', syncMobile) })
             </el-radio-group>
           </div>
 
-          <div v-if="listTab === 'published'">
+          <div v-if="listTab === 'published'" class="list-body">
             <div class="np-node-list" v-if="publishedNodes.length">
               <div class="np-node-item" v-for="(name, i) in publishedNodes" :key="'p' + i">
                 <span class="np-node-idx">{{ i + 1 }}</span>
@@ -285,7 +285,7 @@ onUnmounted(() => { if (mq) mq.removeEventListener('change', syncMobile) })
             <div v-else class="np-empty">暂无已下发节点</div>
           </div>
 
-          <div v-else>
+          <div v-else class="list-body">
             <div class="np-node-list" v-if="filteredNodes.length">
               <div class="np-node-item is-hit" v-for="(item, i) in filteredNodes" :key="'f' + i">
                 <span class="np-node-idx">{{ i + 1 }}</span>
@@ -308,3 +308,18 @@ onUnmounted(() => { if (mq) mq.removeEventListener('change', syncMobile) })
     </el-row>
   </div>
 </template>
+
+<style scoped>
+.node-list-card { display: flex; flex-direction: column; }
+.node-list-card .list-body {
+  flex: 1 1 auto;
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+}
+.node-list-card .np-node-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: calc(100vh - 240px);
+}
+</style>

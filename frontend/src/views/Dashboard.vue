@@ -307,9 +307,9 @@ onUnmounted(() => {
       </el-col>
 
       <el-col :md="10" :xs="24">
-        <div class="np-card" style="padding:20px">
+        <div class="np-card log-card" style="padding:20px">
           <div class="np-section-title">最近日志</div>
-          <el-table :data="data?.logs || []" size="small" max-height="420">
+          <el-table :data="data?.logs || []" size="small" height="100%">
             <el-table-column label="时间" width="132">
               <template #default="{ row }">{{ formatTs(row.ts) }}</template>
             </el-table-column>
@@ -349,6 +349,10 @@ onUnmounted(() => {
 .np-stat-value { font-size: 26px; font-weight: 700; margin-top: 4px; }
 .np-detect-row { margin: 10px 0; }
 .np-group-chips { margin-top: 8px; }
+.log-card { display: flex; flex-direction: column; }
+.log-card :deep(.el-table) { flex: 1 1 auto; min-height: 0; }
+.log-card :deep(.el-table td.el-table__cell) { padding: 7px 0; }
+.log-card :deep(.el-table .cell) { line-height: 1.4; }
 .np-trend {
   display: flex;
   align-items: flex-end;
