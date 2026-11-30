@@ -25,3 +25,6 @@ config/*.db
 .idea/
 .vscode/
 *.log
+
+# Local UI screenshots
+ui-screenshots/

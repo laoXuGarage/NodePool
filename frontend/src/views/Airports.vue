@@ -281,6 +281,16 @@ onUnmounted(() => { if (mq) mq.removeEventListener('change', syncMobile) })
     <div v-if="!isMobile" class="np-card">
       <el-table :data="items" size="default">
         <el-table-column prop="name" label="机场名称" min-width="120" />
+        <el-table-column label="启用" width="110" align="center">
+          <template #default="{ row }">
+            <div class="np-flex" style="align-items:center;justify-content:center;gap:8px">
+              <el-switch :model-value="row.enabled" @change="(v) => toggle(row, v)" />
+              <el-tooltip v-if="!row.enabled" content="已停用：该机场的缓存节点不进入缓存池、不参与检测与下发；重新启用会直接恢复缓存，不会重新拉取">
+                <el-tag type="info" size="small">不入池</el-tag>
+              </el-tooltip>
+            </div>
+          </template>
+        </el-table-column>
         <el-table-column label="节点" width="72">
           <template #default="{ row }">
             <el-tooltip :content="`总数 = 缓存池 ${row.pool_count} + 已过滤 ${row.filtered_count}`" placement="top">
@@ -328,16 +338,6 @@ onUnmounted(() => { if (mq) mq.removeEventListener('change', syncMobile) })
             </el-tooltip>
             <el-tag v-else-if="row.last_status === 'ok'" type="success" size="small">正常</el-tag>
             <el-tag v-else type="info" size="small">未拉取</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="启用" width="76">
-          <template #default="{ row }">
-            <div class="np-flex" style="align-items:center;gap:8px">
-              <el-switch :model-value="row.enabled" @change="(v) => toggle(row, v)" />
-              <el-tooltip v-if="!row.enabled" content="已停用：该机场的缓存节点不进入缓存池、不参与检测与下发；重新启用会直接恢复缓存，不会重新拉取">
-                <el-tag type="info" size="small">不入缓存池</el-tag>
-              </el-tooltip>
-            </div>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="286">
