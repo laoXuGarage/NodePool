@@ -272,7 +272,7 @@ onUnmounted(() => { if (mq) mq.removeEventListener('change', syncMobile) })
           <el-button link size="small" @click="openFilter(row)">过滤{{ row.filtered_count ? ' ' + row.filtered_count : '' }}</el-button>
           <el-button link size="small" @click="showLogs(row)">历史</el-button>
           <el-button link size="small" @click="openEdit(row)">编辑</el-button>
-          <el-button link type="danger" size="small" @click="remove(row)">删除</el-button>
+          <el-button link type="danger" size="small" @click="remove(row)">删</el-button>
         </div>
       </div>
       <div v-if="!items.length" class="np-empty">暂无机场</div>
@@ -280,8 +280,8 @@ onUnmounted(() => { if (mq) mq.removeEventListener('change', syncMobile) })
 
     <div v-if="!isMobile" class="np-card">
       <el-table :data="items" size="default">
-        <el-table-column prop="name" label="机场名称" min-width="120" />
-        <el-table-column label="启用" width="110" align="center">
+        <el-table-column prop="name" label="机场名称" min-width="96" />
+        <el-table-column label="启用" width="92" align="center">
           <template #default="{ row }">
             <div class="np-flex" style="align-items:center;justify-content:center;gap:8px">
               <el-switch :model-value="row.enabled" @change="(v) => toggle(row, v)" />
@@ -291,14 +291,14 @@ onUnmounted(() => { if (mq) mq.removeEventListener('change', syncMobile) })
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="节点" width="72">
+        <el-table-column label="节点" width="60">
           <template #default="{ row }">
             <el-tooltip :content="`总数 = 缓存池 ${row.pool_count} + 已过滤 ${row.filtered_count}`" placement="top">
               <span>{{ row.node_count }}</span>
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column label="流量" min-width="200">
+        <el-table-column label="流量" min-width="150">
           <template #default="{ row }">
             <div v-if="row.traffic_available" class="np-traffic-cell">
               <div class="np-traffic-text">
@@ -312,7 +312,7 @@ onUnmounted(() => { if (mq) mq.removeEventListener('change', syncMobile) })
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column label="到期" width="120">
+        <el-table-column label="到期" width="104">
           <template #default="{ row }">
             <template v-if="row.traffic_available">
               <div :class="expireClass(row)">{{ expireText(row) }}</div>
@@ -321,7 +321,7 @@ onUnmounted(() => { if (mq) mq.removeEventListener('change', syncMobile) })
             <span v-else class="np-muted">未提供</span>
           </template>
         </el-table-column>
-        <el-table-column label="拉取" width="150">
+        <el-table-column label="拉取" width="120">
           <template #default="{ row }">
             <div>{{ formatTs(row.last_success_at) }}</div>
             <div class="np-muted" style="font-size:11px;line-height:1.4">
@@ -331,7 +331,7 @@ onUnmounted(() => { if (mq) mq.removeEventListener('change', syncMobile) })
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="76">
+        <el-table-column label="状态" width="68">
           <template #default="{ row }">
             <el-tooltip v-if="row.last_status === 'error'" :content="row.last_error || ''">
               <el-tag type="danger" size="small">拉取失败</el-tag>
@@ -348,7 +348,7 @@ onUnmounted(() => { if (mq) mq.removeEventListener('change', syncMobile) })
             <el-button link type="primary" @click="openFilter(row)">过滤{{ row.filtered_count ? ' ' + row.filtered_count : '' }}</el-button>
             <el-button link @click="showLogs(row)">历史</el-button>
             <el-button link @click="openEdit(row)">编辑</el-button>
-            <el-button link type="danger" @click="remove(row)">删除</el-button>
+            <el-button link type="danger" @click="remove(row)">删</el-button>
           </template>
         </el-table-column>
       </el-table>

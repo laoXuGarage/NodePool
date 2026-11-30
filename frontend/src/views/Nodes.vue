@@ -255,16 +255,16 @@ onUnmounted(() => { if (mq) mq.removeEventListener('change', syncMobile) })
 
     <div v-if="!isMobile" class="np-card">
       <el-table :data="items" size="small" @row-click="openDetail">
-        <el-table-column label="节点名称" min-width="260">
+        <el-table-column label="节点名称" min-width="220">
           <template #default="{ row }">
             <div style="font-weight:500">{{ row.display_name }}</div>
             <div class="np-muted">{{ row.server }}:{{ row.port }}</div>
           </template>
         </el-table-column>
-        <el-table-column prop="airport_name" label="机场" width="110" />
-        <el-table-column prop="protocol" label="协议" width="92" />
-        <el-table-column prop="region" label="地区" width="70" />
-        <el-table-column v-for="g in groups" :key="g.id" :label="g.ident" width="76">
+        <el-table-column prop="airport_name" label="机场" width="88" />
+        <el-table-column prop="protocol" label="协议" width="76" />
+        <el-table-column prop="region" label="地区" width="56" />
+        <el-table-column v-for="g in groups" :key="g.id" :label="g.ident" width="64">
           <template #default="{ row }">
             <el-tooltip v-if="groupCell(row, g.id)" :content="groupCellTip(row, g.id)" placement="top">
               <el-tag :type="groupCell(row, g.id).ok ? 'success' : 'danger'" size="small" effect="plain">
@@ -274,7 +274,7 @@ onUnmounted(() => { if (mq) mq.removeEventListener('change', syncMobile) })
             <span v-else class="np-muted">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="下载速度" width="132">
+        <el-table-column label="下载速度" width="116">
           <template #default="{ row }">
             <el-tooltip :content="speedSub(row)" placement="top">
               <span class="np-speed-chip" :style="{ color: speedTextColor(row), borderColor: speedColor(row) + '55' }">
@@ -283,7 +283,7 @@ onUnmounted(() => { if (mq) mq.removeEventListener('change', syncMobile) })
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column label="最近检测" width="160">
+        <el-table-column label="最近检测" width="132">
           <template #default="{ row }">{{ formatTs(row.last_tested_at) }}</template>
         </el-table-column>
       </el-table>

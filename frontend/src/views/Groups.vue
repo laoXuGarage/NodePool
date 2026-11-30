@@ -242,10 +242,10 @@ onUnmounted(() => {
               <span v-if="row.max_latency">≤ {{ row.max_latency }}ms</span>
             </div>
             <div class="np-mobile-actions">
-              <span class="np-muted">通过 {{ row.passed }} · {{ formatTs(row.last_run_at) }}</span>
+              <span class="np-muted">{{ formatTs(row.last_run_at) }}</span>
               <div class="np-flex" />
               <el-button link size="small" @click="openEdit(row)">编辑</el-button>
-              <el-button link type="danger" size="small" :disabled="row.is_default" @click="remove(row)">删除</el-button>
+              <el-button link type="danger" size="small" :disabled="row.is_default" @click="remove(row)">删</el-button>
             </div>
           </div>
           <div v-if="!items.length" class="np-empty">暂无节点标签</div>
@@ -274,7 +274,6 @@ onUnmounted(() => {
                 </div>
               </template>
             </el-table-column>
-            <el-table-column prop="passed" label="通过" width="46" align="center" />
             <el-table-column label="最近" width="84">
               <template #default="{ row }">{{ shortTs(row.last_run_at) }}</template>
             </el-table-column>
@@ -331,7 +330,7 @@ onUnmounted(() => {
         </span>
       </div>
 
-      <el-form label-width="102px" size="small" class="speed-form">
+      <el-form label-width="88px" size="small" class="speed-form">
         <div class="speed-config-grid">
           <section class="speed-config-panel">
             <div class="speed-subhead">
@@ -567,13 +566,16 @@ onUnmounted(() => {
 
 <style scoped>
 .speed-panel {
-  border-top: 3px solid var(--np-accent, #2563eb);
+  padding: 18px;
+}
+.speed-panel .np-section-title {
+  flex-wrap: wrap;
+  row-gap: 8px;
 }
 .speed-queue-strip {
   font-size: 12px;
   color: var(--np-muted, #64748b);
   margin-right: 10px;
-  white-space: nowrap;
 }
 .speed-desc {
   margin: 2px 0 10px;
@@ -602,7 +604,7 @@ onUnmounted(() => {
 }
 .speed-num {
   width: 100% !important;
-  max-width: 112px;
+  max-width: 120px;
 }
 .speed-num-wide {
   width: 100% !important;
@@ -739,7 +741,7 @@ onUnmounted(() => {
   align-items: stretch;
 }
 .np-quad-cell { min-width: 0; }
-.np-tags-cell { padding: 16px; }
+.np-tags-cell { padding: 18px; }
 .np-quad-toolbar { margin: 0 0 10px; }
 .np-tag-url {
   font-size: 11.5px;
@@ -779,6 +781,9 @@ onUnmounted(() => {
 }
 @media (max-width: 1100px) {
   .np-quad { grid-template-columns: 1fr; }
+}
+@media (max-width: 1280px) {
+  .speed-config-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 768px) {
   .speed-queue-strip { width: 100%; margin: 4px 0; }

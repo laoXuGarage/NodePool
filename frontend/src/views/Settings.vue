@@ -217,3 +217,9 @@ onMounted(load)
     </el-row>
   </div>
 </template>
+
+<style scoped>
+:deep(.el-input-number) {
+  width: 160px !important;
+}
+</style>
