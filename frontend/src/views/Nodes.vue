@@ -306,9 +306,6 @@ onUnmounted(() => { if (mq) mq.removeEventListener('change', syncMobile) })
         <el-descriptions-item label="地区">{{ detail.region || '—' }}</el-descriptions-item>
         <el-descriptions-item label="最近检测">{{ formatTs(detail.last_tested_at) }}</el-descriptions-item>
         <el-descriptions-item label="指纹" :span="2"><span class="np-mono">{{ detail.fingerprint }}</span></el-descriptions-item>
-        <el-descriptions-item label="参数" :span="2">
-          <div class="np-code" style="max-height:150px">{{ JSON.stringify(detail.params, null, 2) }}</div>
-        </el-descriptions-item>
       </el-descriptions>
       <div class="np-section-title" style="margin-top:16px">
         业务检测结果
