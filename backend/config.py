@@ -3,7 +3,10 @@ import os
 from pathlib import Path
 
 APP_NAME = "NodePool"
-VERSION = "v1.006"
+VERSION = "v1.007"
+
+REPO_URL = "https://github.com/laoXuGarage/NodePool"
+UPDATE_CHECK_URL = "https://api.github.com/repos/laoXuGarage/NodePool/releases/latest"
 
 DATA_DIR = Path(os.getenv("NODEPOOL_DATA_DIR", "./data")).resolve()
 CONFIG_DIR = Path(os.getenv("NODEPOOL_CONFIG_DIR", str(DATA_DIR / "config"))).resolve()

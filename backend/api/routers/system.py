@@ -1,8 +1,10 @@
 """Logs, backup/restore and health check."""
+import re
 import shutil
 import sqlite3
 from datetime import datetime
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from fastapi.responses import FileResponse
 
@@ -13,6 +15,29 @@ from backend.scheduler import manager
 from backend.testers import engine as engine_mod
 
 router = APIRouter()
+
+
+def _parse_version(value):
+    """'v1.006' -> (1, 0, 6)；无法解析时返回 None。"""
+    if not value:
+        return None
+    parts = []
+    for chunk in re.split(r"[.\-_]", str(value).strip().lstrip("vV")):
+        match = re.match(r"\d+", chunk)
+        if match:
+            parts.append(int(match.group()))
+    return tuple(parts) if parts else None
+
+
+def _is_newer(latest, current):
+    """仅按版本号数字段比较：latest 是否高于 current。"""
+    a, b = _parse_version(latest), _parse_version(current)
+    if not a or not b:
+        return False
+    width = max(len(a), len(b))
+    a += (0,) * (width - len(a))
+    b += (0,) * (width - len(b))
+    return a > b
 
 
 @router.get("/logs", dependencies=protected)
@@ -100,3 +125,27 @@ async def healthz():
         "db": config.DB_PATH.exists(),
         "scheduler": manager.scheduler.running,
     }
+
+
+@router.get("/system/update-check", dependencies=protected)
+async def update_check():
+    """对比本地版本号与 GitHub 最新 Release 版本号，判断是否有更新。"""
+    current = config.VERSION
+    try:
+        async with httpx.AsyncClient(
+            timeout=8, follow_redirects=True, trust_env=True,
+            headers={"User-Agent": config.HTTP_UA, "Accept": "application/json"},
+        ) as client:
+            resp = await client.get(config.UPDATE_CHECK_URL)
+        if resp.status_code >= 400:
+            return {"current": current, "latest": None, "has_update": False,
+                    "release_url": config.REPO_URL, "error": f"更新源返回 HTTP {resp.status_code}"}
+        data = resp.json()
+        latest = data.get("tag_name") or None
+        release_url = data.get("html_url") or config.REPO_URL
+        return {"current": current, "latest": latest,
+                "has_update": _is_newer(latest, current),
+                "release_url": release_url, "error": None}
+    except Exception:
+        return {"current": current, "latest": None, "has_update": False,
+                "release_url": config.REPO_URL, "error": "无法连接更新源，请检查网络"}

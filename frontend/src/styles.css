@@ -267,7 +267,8 @@ a { color: var(--np-accent); }
 .np-sidebar.is-collapsed .brand .np-word,
 .np-sidebar.is-collapsed .nav-item span,
 .np-sidebar.is-collapsed .account-copy,
-.np-sidebar.is-collapsed .sidebar-foot .np-quit { display: none; }
+.np-sidebar.is-collapsed .sidebar-foot .np-quit,
+.np-sidebar.is-collapsed .foot-actions { display: none; }
 .np-sidebar.is-collapsed .sidebar-head { justify-content: center; }
 .np-sidebar.is-collapsed .brand { justify-content: center; padding-left: 0; }
 .np-sidebar.is-collapsed .nav-item { justify-content: center; padding: 10px 0; }
@@ -285,6 +286,26 @@ a { color: var(--np-accent); }
   transition: color .16s, border-color .16s, background .16s;
 }
 .np-quit:hover { color: var(--np-accent); border-color: #cddcf8; background: #f4f8ff; }
+
+/* 版本行：版本号 + GitHub 仓库链接 */
+.np-version-line { display: flex; align-items: center; gap: 6px; }
+.np-github {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+  color: var(--np-secondary); text-decoration: none; border-radius: 8px; padding: 2px;
+  transition: color .16s, background .16s;
+}
+.np-github:hover { color: var(--np-accent); background: var(--np-accent-soft); }
+
+.foot-actions { display: flex; flex-direction: column; gap: 8px; }
+.np-check-update {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  height: 34px; padding: 0 12px; border: 1px solid var(--np-separator-soft); background: #fff;
+  border-radius: 12px; color: var(--np-secondary); font-size: 12.5px; font-weight: 550; cursor: pointer;
+  transition: color .16s, border-color .16s, background .16s;
+}
+.np-check-update:hover:not(:disabled) { color: var(--np-accent); border-color: #cddcf8; background: #f4f8ff; }
+.np-check-update:disabled { opacity: .6; cursor: default; }
+.np-check-update.icon-only { width: 34px; padding: 0; }
 
 .np-main { flex: 1; min-width: 0; }
 

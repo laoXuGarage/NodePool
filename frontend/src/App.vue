@@ -1,15 +1,19 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import BrandLogo from './components/BrandLogo.vue'
+import GithubIcon from './components/GithubIcon.vue'
 import { useRoute, useRouter } from 'vue-router'
-import { checkAuth, logout, state } from './api'
-import { ElMessageBox } from 'element-plus'
+import { api, checkAuth, logout, state } from './api'
+import { ElMessage, ElMessageBox } from 'element-plus'
 
 const route = useRoute()
 const router = useRouter()
 const authed = computed(() => state.loggedIn)
 const ready = ref(false)
 const version = computed(() => state.version || '1.0.0')
+
+const REPO_URL = 'https://github.com/laoXuGarage/NodePool'
+const checking = ref(false)
 
 const isLogin = computed(() => route.name === 'login')
 const isMobile = ref(false)
@@ -45,6 +49,31 @@ async function doLogout() {
   await ElMessageBox.confirm('确定退出登录吗？', '提示', { type: 'warning' })
   await logout()
   router.replace('/login')
+}
+
+async function checkUpdate() {
+  if (checking.value) return
+  checking.value = true
+  try {
+    const res = await api.get('/api/system/update-check')
+    if (res.error) {
+      ElMessage.warning(res.error)
+      return
+    }
+    if (res.has_update) {
+      ElMessageBox.confirm(
+        `发现新版本 ${res.latest}（当前 ${res.current}）。是否前往 Release 页面查看？`,
+        '发现更新',
+        { confirmButtonText: '前往查看', cancelButtonText: '关闭', type: 'info' }
+      ).then(() => window.open(res.release_url, '_blank')).catch(() => {})
+    } else {
+      ElMessage.success(`当前已是最新版本 ${res.current}`)
+    }
+  } catch (e) {
+    ElMessage.error(e.message)
+  } finally {
+    checking.value = false
+  }
 }
 
 onMounted(async () => {
@@ -100,10 +129,21 @@ function onMenu(path) {
           <span class="avatar" aria-hidden="true">N</span>
           <span class="account-copy">
             <strong>管理员</strong>
-            <span>{{ version }}</span>
+            <span class="np-version-line">
+              <span>{{ version }}</span>
+              <a class="np-github" :href="REPO_URL" target="_blank" rel="noopener"
+                 title="GitHub 仓库" aria-label="GitHub 仓库">
+                <GithubIcon :size="15" />
+              </a>
+            </span>
           </span>
         </div>
-        <button type="button" class="np-quit" @click="doLogout">退出登录</button>
+        <div class="foot-actions">
+          <button type="button" class="np-check-update" :disabled="checking" @click="checkUpdate">
+            <el-icon><RefreshRight /></el-icon><span>检查更新</span>
+          </button>
+          <button type="button" class="np-quit" @click="doLogout">退出登录</button>
+        </div>
       </div>
     </aside>
 
@@ -114,6 +154,14 @@ function onMenu(path) {
       </div>
       <div class="mobile-actions">
         <span class="np-ver"><span class="np-ver-text">{{ version }}</span></span>
+        <a class="np-github" :href="REPO_URL" target="_blank" rel="noopener"
+           title="GitHub 仓库" aria-label="GitHub 仓库">
+          <GithubIcon :size="16" />
+        </a>
+        <button type="button" class="np-check-update icon-only" :disabled="checking"
+                title="检查更新" aria-label="检查更新" @click="checkUpdate">
+          <el-icon><RefreshRight /></el-icon>
+        </button>
       </div>
     </header>
 
