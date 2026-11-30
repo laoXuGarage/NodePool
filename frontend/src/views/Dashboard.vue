@@ -23,6 +23,9 @@ const SPEED_STATUS_META = {
   normal: '正常测速', excluded: '人工排除', pending: '待测速',
   source_failed: '源异常', error: '测速异常', stale: '已过期'
 }
+const LINE_COLORS = ['#10B981', '#4682B4', '#E9C46A', '#8B5CF6', '#EF4444',
+  '#06B6D4', '#EC4899', '#64748B']
+
 function totalColor(total) {
   if (total == null) return '#64748b'
   if (total >= 80) return '#10B981'
@@ -30,6 +33,37 @@ function totalColor(total) {
   return '#EF4444'
 }
 function dimText(v) { return v == null ? '—' : v }
+
+const trend = computed(() => data.value?.score_trend || { airports: [], points: [] })
+
+const chartGeom = computed(() => {
+  const pts = trend.value.points
+  if (!pts.length) return null
+  const W = 720, H = 180, PL = 36, PR = 12, PT = 14, PB = 24
+  const x = i => PL + (W - PL - PR) * (pts.length === 1 ? 0.5 : i / (pts.length - 1))
+  const y = v => PT + (H - PT - PB) * (1 - v / 100)
+  const series = trend.value.airports.map((a, idx) => ({
+    ...a,
+    color: LINE_COLORS[idx % LINE_COLORS.length],
+    points: pts.map((p, i) => [x(i), y(p.scores[a.id] == null ? NaN : p.scores[a.id])])
+  }))
+  return { W, H, PL, PR, PT, PB, x, y, series, pts }
+})
+
+function linePath(points) {
+  let d = '', pen = false
+  for (const [px, py] of points) {
+    if (Number.isNaN(py)) { pen = false; continue }
+    d += pen ? ` L${px},${py}` : `M${px},${py}`
+    pen = true
+  }
+  return d
+}
+function trendLabel(ts) {
+  if (!ts) return ''
+  const [date, time] = ts.split(' ')
+  return time ? time.slice(0, 5) : date
+}
 
 async function load(silent = false) {
   if (!silent) loading.value = true
@@ -146,7 +180,11 @@ onUnmounted(() => {
             <el-button size="small" plain @click="rebuild">按当前结果重新生成订阅</el-button>
           </div>
           <el-table :data="data?.airports || []" size="small">
-            <el-table-column prop="name" label="机场" min-width="140" show-overflow-tooltip />
+            <el-table-column label="机场" min-width="140" show-overflow-tooltip>
+              <template #default="{ row }">
+                <span :style="{ color: totalColor(row.score?.total), fontWeight: 600 }">{{ row.name }}</span>
+              </template>
+            </el-table-column>
             <el-table-column label="总分" width="92" align="center">
               <template #default="{ row }">
                 <span class="np-score-total" :style="{ color: totalColor(row.score?.total) }">
@@ -188,6 +226,34 @@ onUnmounted(() => {
               </template>
             </el-table-column>
           </el-table>
+
+          <div v-if="chartGeom" class="np-score-trend">
+            <div class="np-muted" style="font-size:12px;margin:14px 0 6px">评分走势</div>
+            <svg :viewBox="`0 0 ${chartGeom.W} ${chartGeom.H}`" class="np-chart-svg">
+              <g v-for="g in [0, 25, 50, 75, 100]" :key="g">
+                <line :x1="chartGeom.PL" :x2="chartGeom.W - chartGeom.PR"
+                      :y1="chartGeom.y(g)" :y2="chartGeom.y(g)" stroke="#eef2f7" stroke-width="1" />
+                <text :x="chartGeom.PL - 6" :y="chartGeom.y(g) + 4" text-anchor="end"
+                      font-size="10" fill="#64748b">{{ g }}</text>
+              </g>
+              <g v-for="s in chartGeom.series" :key="s.id">
+                <path :d="linePath(s.points)" :stroke="s.color" fill="none"
+                      stroke-width="2" stroke-linejoin="round" />
+                <circle v-for="(pt, i) in s.points" v-show="!Number.isNaN(pt[1])" :key="i"
+                        :cx="pt[0]" :cy="pt[1]" r="3" :fill="s.color" />
+              </g>
+              <text v-for="(p, i) in chartGeom.pts"
+                    v-show="chartGeom.pts.length <= 8 || i % Math.ceil(chartGeom.pts.length / 8) === 0"
+                    :key="p.ts" :x="chartGeom.x(i)" :y="chartGeom.H - 6" text-anchor="middle"
+                    font-size="10" fill="#64748b">{{ trendLabel(p.ts) }}</text>
+            </svg>
+            <div class="np-chart-legend">
+              <span v-for="s in chartGeom.series" :key="s.id">
+                <i :style="{ background: s.color }" />{{ s.name }}
+              </span>
+            </div>
+          </div>
+          <div v-else class="np-empty" style="margin-top:14px">暂无评分历史，完成一轮检测后生成走势</div>
         </div>
 
         <div class="np-card" style="padding:20px;margin-top:16px">
@@ -231,6 +297,11 @@ onUnmounted(() => {
 
 <style scoped>
 .np-score-total { font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
+.np-score-trend { margin-top: 4px; }
+.np-chart-svg { width: 100%; height: 180px; display: block; }
+.np-chart-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+.np-chart-legend span { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #334155; }
+.np-chart-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .np-stat-row {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

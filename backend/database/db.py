@@ -140,6 +140,21 @@ CREATE TABLE IF NOT EXISTS share_history (
 );
 CREATE INDEX IF NOT EXISTS idx_share_history_ts ON share_history(ts);
 
+CREATE TABLE IF NOT EXISTS score_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT NOT NULL,
+    batch_id INTEGER,
+    airport_id INTEGER NOT NULL,
+    total REAL,
+    availability REAL,
+    qualified REAL,
+    download REAL,
+    stability REAL,
+    complete INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (ts, airport_id)
+);
+CREATE INDEX IF NOT EXISTS idx_score_history_ts ON score_history(ts);
+
 CREATE TABLE IF NOT EXISTS batches (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     started_at TEXT NOT NULL,

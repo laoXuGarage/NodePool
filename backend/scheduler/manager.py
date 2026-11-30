@@ -16,6 +16,7 @@ from datetime import datetime, timedelta
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
+from backend import score_aggregate
 from backend.database import db
 from backend.detect import service as detect_service
 from backend.fetch import service as fetch_service
@@ -71,6 +72,11 @@ def republish_after_detect(result: dict | None) -> None:
             builder.publish(reason="detect-complete", batch_id=result.get("batch_id"))
         except Exception as exc:
             db.append_log("ERROR", "下发", f"检测完成后自动下发失败：{exc}")
+            return
+        try:
+            score_aggregate.record_score_snapshot(batch_id=result.get("batch_id"))
+        except Exception as exc:
+            db.append_log("WARN", "仪表盘", f"评分历史写入失败：{exc}")
 
 
 # ---------------------------------------------------------------------------- maintenance
@@ -80,6 +86,7 @@ async def job_maintenance() -> None:
     db.execute("DELETE FROM results WHERE ts < ?", (cutoff,))
     share_cutoff = (datetime.now() - timedelta(days=max(30, min(days, 365)))).strftime("%Y-%m-%d %H:%M:%S")
     db.execute("DELETE FROM share_history WHERE ts < ?", (share_cutoff,))
+    db.execute("DELETE FROM score_history WHERE ts < ?", (share_cutoff,))
     db.execute("DELETE FROM fetch_logs WHERE ts < ?", (cutoff,))
     db.execute("DELETE FROM batches WHERE started_at < ?", (cutoff,))
     # Orphan result rows after a node is removed
