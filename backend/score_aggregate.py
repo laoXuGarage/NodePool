@@ -205,6 +205,10 @@ def compute_airport_scores() -> list[dict]:
 
     airport_list = []
     for a in airports_rows:
+        # Disabled airports leave the pool and drop out of the score view; their
+        # historical results/snapshots are kept by the maintenance TTL, not deleted.
+        if not a["enabled"]:
+            continue
         aid = a["id"]
         pool = a["node_count"]
         published = published_by_airport.get(aid, 0)
@@ -274,14 +278,19 @@ def score_trend(days: int = 7) -> dict:
     rows = db.rows(
         """SELECT ts, airport_id, total FROM score_history
            WHERE ts >= ? ORDER BY ts, id""", (cutoff,))
-    names = {str(r["id"]): r["name"] for r in db.rows("SELECT id, name FROM airports")}
+    meta = {r["id"]: r for r in db.rows("SELECT id, name, enabled FROM airports")}
+    # Only currently enabled airports appear in the trend; disabled ones keep their
+    # historical snapshots until the TTL cleanup, they are just not rendered.
+    enabled_ids = {aid for aid, r in meta.items() if r["enabled"]}
 
     points: dict[str, dict] = {}
     for row in rows:
+        aid = row["airport_id"]
+        if aid not in enabled_ids or row["total"] is None:
+            continue
         point = points.setdefault(row["ts"], {"ts": row["ts"], "scores": {}})
-        if row["total"] is not None:
-            point["scores"][str(row["airport_id"])] = row["total"]
+        point["scores"][str(aid)] = row["total"]
 
     airport_ids = sorted({aid for p in points.values() for aid in p["scores"]})
-    airports = [{"id": aid, "name": names.get(aid, f"#{aid}")} for aid in airport_ids]
+    airports = [{"id": aid, "name": meta[int(aid)]["name"]} for aid in airport_ids]
     return {"airports": airports, "points": list(points.values())}

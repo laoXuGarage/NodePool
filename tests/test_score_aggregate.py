@@ -77,6 +77,32 @@ def test_compute_ranked_high_to_low():
     assert entries[1]["score"]["dimensions"]["download"] is None
 
 
+def test_disabled_airport_hidden_but_history_kept():
+    _seed()
+    # C 已停用（enabled=0）；B 仅测速排除（speed_excluded=1）但仍启用。
+    db.execute(
+        "INSERT INTO airports(name,url,enabled,node_count,speed_excluded,last_status,created_at,updated_at)"
+        " VALUES(?,?,?,?,?,?,?,?)", ("机场C", "https://x", 0, 3, 0, "ok", NOW, NOW))
+    cid = db.row("SELECT id FROM airports WHERE name='机场C'", ())["id"]
+
+    entries = score_aggregate.compute_airport_scores()
+    names = [e["name"] for e in entries]
+    assert "机场C" not in names
+    # 启用但测速排除的 B 不应被误伤，仍出现在评分表。
+    assert {"机场A", "机场B"} <= set(names)
+
+    score_aggregate.record_score_snapshot(batch_id=1)
+    # 模拟停用前已落库的历史快照：行保留在库，但走势不渲染停用机场。
+    db.execute(
+        """INSERT OR REPLACE INTO score_history
+           (ts, batch_id, airport_id, total, availability, qualified,
+            download, stability, complete) VALUES(?,?,?,?,?,?,?,?,?)""",
+        (NOW, 1, cid, 50, 50, 50, None, 50, 1))
+    trend = score_aggregate.score_trend(days=7)
+    assert {a["name"] for a in trend["airports"]} == {"机场A", "机场B"}
+    assert db.row("SELECT id FROM score_history WHERE airport_id=?", (cid,)) is not None
+
+
 def test_snapshot_persisted_and_trend_readable():
     _seed()
     score_aggregate.record_score_snapshot(batch_id=1)
