@@ -744,12 +744,14 @@ a:hover { color: var(--np2-gold); }
 .np-top-actions .np-icon-btn:disabled { opacity: .5; cursor: default; }
 @media (max-width: 900px) { .np-topbar-tools { display: none; } }
 
-/* 11.3 系统设置：卡片纵向排布、顶部对齐（只作用于设置页，不影响其它页面） */
+/* 11.3 系统设置：同排卡片等高、内部纵向分布（只作用于设置页，不影响其它页面） */
+.np-settings-page > .el-row { align-items: stretch; }
 .np-settings-page > .el-row > .el-col {
   display: flex; flex-direction: column; gap: 16px; min-width: 0;
 }
 .np-settings-page > .el-row > .el-col > .np-card {
-  flex: 0 0 auto; margin: 0 !important;
+  flex: 1 1 auto; margin: 0 !important;
+  display: flex; flex-direction: column;
 }
 
 /* 11.4 深色：输入 / 选择控件首屏即深色，不再出现「点一下才正常」的白底 */
