@@ -5,6 +5,7 @@ import GithubIcon from './components/GithubIcon.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, checkAuth, logout, state } from './api'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { isDark, toggleTheme } from './theme'
 
 const route = useRoute()
 const router = useRouter()
@@ -30,6 +31,8 @@ const menus = [
   { path: '/subscription', label: '订阅输出', short: '订阅', icon: 'Link' },
   { path: '/settings', label: '系统设置', short: '设置', icon: 'Setting' }
 ]
+
+const pageTitle = computed(() => menus.find(m => m.path === route.path)?.label || '控制台')
 
 const COLLAPSE_KEY = 'nodepool.sidebar'
 const collapsed = ref(localStorage.getItem(COLLAPSE_KEY) === 'collapsed')
@@ -95,7 +98,10 @@ function onMenu(path) {
 </script>
 
 <template>
-  <div v-if="!ready" class="np-boot">正在载入…</div>
+  <div v-if="!ready" class="np-boot">
+    <span class="np-boot-mark" aria-hidden="true" />
+    正在载入…
+  </div>
 
   <router-view v-else-if="isLogin" />
 
@@ -116,8 +122,10 @@ function onMenu(path) {
       </div>
 
       <nav class="sidebar-nav" aria-label="主导航">
-        <button v-for="m in menus" :key="m.path" type="button"
+        <div v-if="!collapsed" class="np-nav-caption">WORKSPACE</div>
+        <button v-for="(m, i) in menus" :key="m.path" type="button"
                 class="nav-item" :class="{ active: route.path === m.path }"
+                :style="{ '--np-nav-i': i }"
                 :title="collapsed ? m.label : undefined" @click="onMenu(m.path)">
           <el-icon><component :is="m.icon" /></el-icon>
           <span>{{ m.label }}</span>
@@ -151,6 +159,7 @@ function onMenu(path) {
     <header v-if="isMobile" class="mobile-topbar">
       <div class="mobile-brand">
         <BrandLogo :size="30" />
+        <span>NODE POOL</span>
       </div>
       <div class="mobile-actions">
         <span class="np-ver"><span class="np-ver-text">{{ version }}</span></span>
@@ -158,15 +167,51 @@ function onMenu(path) {
            title="GitHub 仓库" aria-label="GitHub 仓库">
           <GithubIcon :size="16" />
         </a>
+        <button type="button" class="np-icon-btn" :title="isDark ? '切换浅色' : '切换深色'"
+                :aria-label="isDark ? '切换浅色主题' : '切换深色主题'" @click="toggleTheme">
+          <el-icon><component :is="isDark ? 'Sunny' : 'Moon'" /></el-icon>
+        </button>
         <button type="button" class="np-check-update icon-only" :disabled="checking"
                 title="检查更新" aria-label="检查更新" @click="checkUpdate">
           <el-icon><RefreshRight /></el-icon>
+        </button>
+        <button type="button" class="np-icon-btn" title="退出登录" aria-label="退出登录" @click="doLogout">
+          <el-icon><SwitchButton /></el-icon>
         </button>
       </div>
     </header>
 
     <main class="np-main">
-      <router-view />
+      <!-- 桌面：顶部玻璃栏 -->
+      <div v-if="!isMobile" class="np-topbar">
+        <div class="np-crumb">
+          <span class="np-crumb-root">NODE POOL</span>
+          <span class="np-crumb-sep">/</span>
+          <span class="np-crumb-current">{{ pageTitle }}</span>
+        </div>
+        <div class="np-topbar-spacer" />
+        <div class="np-top-actions">
+          <span class="np-status-pill"><i class="np-status-dot" />服务运行中</span>
+          <button type="button" class="np-icon-btn is-wide"
+                  :title="isDark ? '切换浅色主题' : '切换深色主题'"
+                  :aria-label="isDark ? '切换浅色主题' : '切换深色主题'"
+                  @click="toggleTheme">
+            <el-icon><component :is="isDark ? 'Sunny' : 'Moon'" /></el-icon>
+            <span>{{ isDark ? '浅色' : '深色' }}</span>
+          </button>
+          <a class="np-icon-btn" :href="REPO_URL" target="_blank" rel="noopener"
+             title="GitHub 仓库" aria-label="GitHub 仓库">
+            <GithubIcon :size="16" />
+          </a>
+          <span class="np-ver"><span class="np-ver-text">v{{ version }}</span></span>
+        </div>
+      </div>
+
+      <router-view v-slot="{ Component }">
+        <transition name="np-fade" mode="out-in">
+          <component :is="Component" :key="route.path" />
+        </transition>
+      </router-view>
     </main>
 
     <!-- 移动：底部胶囊导航 -->
