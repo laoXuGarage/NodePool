@@ -115,8 +115,8 @@ onUnmounted(() => { if (logTimer) clearInterval(logTimer) })
     <div class="np-page-desc">检测只判断当前节点池中的节点；一轮检测完成后自动按延迟门槛与标签筛选生成订阅，单点补测达标后也会并入订阅。</div>
 
     <el-row :gutter="16">
-      <el-col :md="14" :xs="24">
-        <div class="np-card" style="padding:20px;margin-bottom:16px">
+      <el-col :md="24" :xs="24">
+        <div class="np-card" style="padding:20px">
           <div class="np-section-title">
             业务检测
             <div class="np-flex" />
@@ -124,60 +124,44 @@ onUnmounted(() => { if (logTimer) clearInterval(logTimer) })
           </div>
           <el-form label-width="150px" size="default">
             <el-row :gutter="12">
-              <el-col :span="12">
+              <el-col :md="8" :xs="24">
                 <el-form-item label="每轮尝试次数">
                   <el-input-number v-model="form.detect_attempts" :min="1" :max="10" style="width:100%" />
                 </el-form-item>
               </el-col>
-              <el-col :span="12">
+              <el-col :md="8" :xs="24">
                 <el-form-item label="通过所需成功次数">
                   <el-input-number v-model="form.detect_pass_min" :min="1" :max="10" style="width:100%" />
                 </el-form-item>
               </el-col>
-            </el-row>
-            <el-row :gutter="12">
-              <el-col :span="12">
+              <el-col :md="8" :xs="24">
                 <el-form-item label="全局并发"><el-input-number v-model="form.global_concurrency" :min="1" :max="300" style="width:100%" /></el-form-item>
               </el-col>
-              <el-col :span="12">
+              <el-col :md="8" :xs="24">
                 <el-form-item label="单节点业务并发"><el-input-number v-model="form.group_concurrency" :min="1" :max="100" style="width:100%" /></el-form-item>
               </el-col>
-            </el-row>
-            <el-row :gutter="12">
-              <el-col :span="12">
+              <el-col :md="8" :xs="24">
                 <el-form-item label="同 IP 并发"><el-input-number v-model="form.ip_concurrency" :min="1" :max="10" style="width:100%" /></el-form-item>
               </el-col>
-              <el-col :span="12">
+              <el-col :md="8" :xs="24">
                 <el-form-item label="同网段并发"><el-input-number v-model="form.subnet_concurrency" :min="1" :max="20" style="width:100%" /></el-form-item>
               </el-col>
-            </el-row>
-            <el-row :gutter="12">
-              <el-col :span="12">
+              <el-col :md="8" :xs="24">
                 <el-form-item label="随机间隔最小 (ms)"><el-input-number v-model="form.request_interval_min_ms" :min="0" :max="10000" style="width:100%" /></el-form-item>
               </el-col>
-              <el-col :span="12">
+              <el-col :md="8" :xs="24">
                 <el-form-item label="随机间隔最大 (ms)"><el-input-number v-model="form.request_interval_max_ms" :min="0" :max="10000" style="width:100%" /></el-form-item>
               </el-col>
-            </el-row>
-            <el-row :gutter="12">
-              <el-col :span="12">
+              <el-col :md="8" :xs="24">
                 <el-form-item label="检测超时 (秒)"><el-input-number v-model="form.test_timeout" :min="1" :max="60" style="width:100%" /></el-form-item>
               </el-col>
-              <el-col :span="12">
+              <el-col :md="8" :xs="24">
                 <el-form-item label="检测间隔 (分钟)"><el-input-number v-model="form.test_interval_minutes" :min="1" :max="1440" style="width:100%" /></el-form-item>
               </el-col>
-            </el-row>
-            <el-form-item label="重启后立即检测">
-              <el-switch v-model="form.test_on_start" active-value="1" inactive-value="0" />
-              <span class="np-muted" style="margin-left:10px">
-                开启：重启后约 40 秒自动跑一次完整检测；关闭：等一个检测间隔到点再自动检测，期间仍可手动运行。
-              </span>
-            </el-form-item>
-            <el-row :gutter="12">
-              <el-col :span="12">
+              <el-col :md="8" :xs="24">
                 <el-form-item label="历史保留 (天)"><el-input-number v-model="form.history_days" :min="7" :max="365" style="width:100%" /></el-form-item>
               </el-col>
-              <el-col :span="12">
+              <el-col :md="8" :xs="24">
                 <el-form-item label="相似节点分散粒度">
                   <el-select v-model="form.dispersion_mask" style="width:100%">
                     <el-option label="相同 IP（/32）" :value="32" />
@@ -187,11 +171,21 @@ onUnmounted(() => { if (logTimer) clearInterval(logTimer) })
                   </el-select>
                 </el-form-item>
               </el-col>
+              <el-col :md="24" :xs="24">
+                <el-form-item label="重启后立即检测">
+                  <el-switch v-model="form.test_on_start" active-value="1" inactive-value="0" />
+                  <span class="np-muted" style="margin-left:10px">
+                    开启：重启后约 40 秒自动跑一次完整检测；关闭：等一个检测间隔到点再自动检测，期间仍可手动运行。
+                  </span>
+                </el-form-item>
+              </el-col>
             </el-row>
           </el-form>
         </div>
       </el-col>
+    </el-row>
 
+    <el-row :gutter="16" style="margin-top:16px">
       <el-col :md="10" :xs="24">
         <div class="np-card" style="padding:20px">
           <div class="np-section-title">运行信息</div>
@@ -210,8 +204,9 @@ onUnmounted(() => { if (logTimer) clearInterval(logTimer) })
             引擎降级原因：{{ system.engine_error }}
           </div>
         </div>
-
-        <div class="np-card" style="padding:20px;margin-top:16px">
+      </el-col>
+      <el-col :md="7" :xs="24">
+        <div class="np-card" style="padding:20px">
           <div class="np-section-title">备份与恢复</div>
           <div style="display:flex;gap:10px;flex-wrap:wrap">
             <el-button :loading="backupBusy" @click="backup">创建备份</el-button>
@@ -229,8 +224,9 @@ onUnmounted(() => { if (logTimer) clearInterval(logTimer) })
             <el-button type="warning" :loading="uploading" @click="restore">上传并恢复</el-button>
           </div>
         </div>
-
-        <div class="np-card" style="padding:20px;margin-top:16px">
+      </el-col>
+      <el-col :md="7" :xs="24">
+        <div class="np-card" style="padding:20px">
           <div class="np-section-title">修改管理密码</div>
           <el-form label-width="90px">
             <el-form-item label="当前密码"><el-input v-model="password.old_password" type="password" show-password /></el-form-item>
@@ -251,7 +247,7 @@ onUnmounted(() => { if (logTimer) clearInterval(logTimer) })
               <el-radio-button v-for="o in LOG_LEVEL_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</el-radio-button>
             </el-radio-group>
           </div>
-          <el-table v-if="filteredLogs.length" :data="filteredLogs" size="small" max-height="420">
+          <el-table v-if="filteredLogs.length" :data="filteredLogs" size="small" max-height="560">
             <el-table-column label="时间" width="170">
               <template #default="{ row }">{{ formatTs(row.ts) }}</template>
             </el-table-column>
