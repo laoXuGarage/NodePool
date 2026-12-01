@@ -171,7 +171,6 @@ function onMenu(path) {
         </div>
         <div class="np-topbar-spacer" />
         <div class="np-top-actions">
-          <span class="np-status-pill"><i class="np-status-dot" />服务运行中</span>
           <button type="button" class="np-icon-btn is-wide"
                   :title="isDark ? '切换浅色主题' : '切换深色主题'"
                   :aria-label="isDark ? '切换浅色主题' : '切换深色主题'"

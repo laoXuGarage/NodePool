@@ -232,16 +232,6 @@ a:hover { color: var(--np2-gold); }
 }
 .np-topbar-spacer { flex: 1; }
 .np-top-actions { display: flex; align-items: center; gap: 8px; }
-.np-status-pill {
-  display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 13px;
-  border: 1px solid var(--np2-line); border-radius: 999px;
-  background: var(--np2-card-glass); color: var(--np2-muted);
-  font-size: 11.5px; font-weight: 600; white-space: nowrap;
-}
-.np-status-dot {
-  width: 7px; height: 7px; border-radius: 50%; background: #4cc48d;
-  box-shadow: 0 0 0 0 rgba(76, 196, 141, .55); animation: npPulse 2.4s ease-in-out infinite;
-}
 @keyframes npPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(76, 196, 141, .5); } 50% { box-shadow: 0 0 0 6px rgba(76, 196, 141, 0); } }
 .np-icon-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -706,13 +696,13 @@ a:hover { color: var(--np2-gold); }
    只做呈现层修正：侧栏菜单、顶栏标签位、设置页列高、深色输入控件。
    全部为追加覆盖，不改写上面任何规则。 */
 
-/* 11.1 侧栏：字号放大、图标与文字居中、菜单组垂直居中 */
+/* 11.1 侧栏：字号放大、图标与文字居中、菜单组顶部对齐 */
 .np-sidebar { display: flex; flex-direction: column; }
 .np-sidebar .sidebar-head { flex: 0 0 auto; }
 .np-sidebar .sidebar-nav {
   flex: 1 1 auto;
-  display: flex; flex-direction: column; justify-content: center;
-  gap: 10px; margin-top: 0; padding: 20px 0;
+  display: flex; flex-direction: column; justify-content: flex-start;
+  gap: 10px; margin-top: 6px; padding: 8px 0 20px;
 }
 .np-sidebar .np-nav-caption {
   padding: 0 12px 6px; font-size: 10.5px; letter-spacing: .22em; text-align: center;
