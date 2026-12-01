@@ -6,6 +6,8 @@ import 'element-plus/dist/index.css'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import App from './App.vue'
 import './styles.css'
+import './theme.js'   // 主题状态：初始化 data-theme、持久化与系统跟随
+import './theme.css'  // 全站皮肤层：最后引入，覆盖上方与 Element Plus 变量
 
 const routes = [
   { path: '/', redirect: '/dashboard' },
