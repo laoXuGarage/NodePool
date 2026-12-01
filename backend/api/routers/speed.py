@@ -19,9 +19,11 @@ def _speed_guard():
 
 @router.get("/overview", dependencies=protected)
 async def speed_overview():
+    # The speed scope list mirrors the active subscription: disabled airports
+    # left the pool and must not appear here; their data is kept by the TTL.
     airports = [{"id": a["id"], "name": a["name"], "enabled": bool(a["enabled"]),
                  "speed_excluded": bool(a.get("speed_excluded"))}
-                for a in fetch_service.all_airports()]
+                for a in fetch_service.all_airports(enabled_only=True)]
     return {**speedtest.overview(), "items": speedtest.list_sources(),
             "queue": queue.snapshot(), "schedule": schedule_state(),
             "work": gate.snapshot(), "airports": airports}
@@ -127,9 +129,11 @@ async def speed_run_new():
 
 @router.patch("/airports/{airport_id}", dependencies=protected)
 async def speed_airport_exclusion(airport_id: int, payload: dict):
-    airport = db.row("SELECT id, name FROM airports WHERE id=?", (airport_id,))
+    airport = db.row("SELECT id, name, enabled FROM airports WHERE id=?", (airport_id,))
     if not airport:
         raise HTTPException(status_code=404, detail="机场不存在")
+    if not airport["enabled"]:
+        raise HTTPException(status_code=400, detail="机场已停用，不参与测速配置")
     if "speed_excluded" not in payload:
         raise HTTPException(status_code=400, detail="缺少 speed_excluded")
     excluded = bool(payload["speed_excluded"])

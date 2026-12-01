@@ -60,7 +60,8 @@ async function load() {
 
 async function loadMeta() {
   groups.value = await api.get('/api/groups')
-  airports.value = await api.get('/api/airports')
+  // 缓存池只承载启用机场，筛选下拉与订阅保持同步。
+  airports.value = (await api.get('/api/airports')).filter(a => a.enabled)
 }
 
 function search() { page.value = 1; load() }
