@@ -1,7 +1,7 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { api, prettyBytes } from '../api'
+import { api, prettyBytes, formatTs, logLevelLabel, logSourceLabel } from '../api'
 
 const form = ref({})
 const system = ref({})
@@ -11,6 +11,26 @@ const password = ref({ old_password: '', new_password: '' })
 const file = ref(null)
 const uploading = ref(false)
 const backupBusy = ref(false)
+
+const logList = ref([])
+const logLevelFilter = ref('')
+const LOG_LEVEL_OPTIONS = [
+  { value: '', label: '全部' },
+  { value: 'INFO', label: '信息' },
+  { value: 'WARN', label: '警告' },
+  { value: 'ERROR', label: '错误' }
+]
+const filteredLogs = computed(() => {
+  if (!logLevelFilter.value) return logList.value
+  return logList.value.filter(r => String(r.level).toUpperCase() === logLevelFilter.value)
+})
+let logTimer = null
+
+async function loadLogs() {
+  try {
+    logList.value = await api.get('/api/logs?limit=100')
+  } catch { /* 日志面板独立容错，不影响设置页 */ }
+}
 
 async function load() {
   loading.value = true
@@ -81,7 +101,12 @@ function onFile(e) { file.value = e.target.files[0] || null }
 
 function downloadBackup() { window.open('/api/system/backup/download', '_blank') }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  loadLogs()
+  logTimer = setInterval(loadLogs, 8000)
+})
+onUnmounted(() => { if (logTimer) clearInterval(logTimer) })
 </script>
 
 <template>
@@ -212,6 +237,37 @@ onMounted(load)
             <el-form-item label="新密码"><el-input v-model="password.new_password" type="password" show-password /></el-form-item>
           </el-form>
           <el-button type="primary" @click="changePassword">更新密码</el-button>
+        </div>
+      </el-col>
+    </el-row>
+
+    <el-row :gutter="16" style="margin-top:16px">
+      <el-col :md="24" :xs="24">
+        <div class="np-card" style="padding:20px">
+          <div class="np-section-title">
+            系统日志
+            <div class="np-flex" />
+            <el-radio-group v-model="logLevelFilter" size="small">
+              <el-radio-button v-for="o in LOG_LEVEL_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</el-radio-button>
+            </el-radio-group>
+          </div>
+          <el-table v-if="filteredLogs.length" :data="filteredLogs" size="small" max-height="420">
+            <el-table-column label="时间" width="170">
+              <template #default="{ row }">{{ formatTs(row.ts) }}</template>
+            </el-table-column>
+            <el-table-column label="级别" width="90">
+              <template #default="{ row }">
+                <el-tag :type="row.level === 'ERROR' ? 'danger' : (row.level === 'WARN' ? 'warning' : 'info')" size="small">
+                  {{ logLevelLabel(row.level) }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="来源" width="120">
+              <template #default="{ row }">{{ logSourceLabel(row.source) }}</template>
+            </el-table-column>
+            <el-table-column prop="message" label="信息" show-overflow-tooltip />
+          </el-table>
+          <div v-else class="np-muted" style="padding:16px 0;text-align:center">暂无匹配的日志</div>
         </div>
       </el-col>
     </el-row>

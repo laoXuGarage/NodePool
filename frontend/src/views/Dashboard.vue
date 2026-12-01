@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { api, formatTs, logLevelLabel, logSourceLabel } from '../api'
+import { api, formatTs } from '../api'
 import NpChart from '../components/charts/NpChart.vue'
 import NpCountUp from '../components/charts/NpCountUp.vue'
 import { isDark } from '../theme'
@@ -23,19 +23,6 @@ const replayKey = ref(0)
 let mq = null
 let timer = null
 function syncMobile(e) { isMobile.value = e.matches }
-
-const logList = ref([])
-const logLevelFilter = ref('')
-const LOG_LEVEL_OPTIONS = [
-  { value: '', label: '全部' },
-  { value: 'INFO', label: '信息' },
-  { value: 'WARN', label: '警告' },
-  { value: 'ERROR', label: '错误' }
-]
-const filteredLogs = computed(() => {
-  if (!logLevelFilter.value) return logList.value
-  return logList.value.filter(r => String(r.level).toUpperCase() === logLevelFilter.value)
-})
 
 const runtime = computed(() => (data.value?.runtime) || {})
 const progress = computed(() => runtime.value.progress || 0)
@@ -116,12 +103,6 @@ async function load(silent = false) {
   } finally { loading.value = false }
 }
 
-async function loadLogs() {
-  try {
-    logList.value = await api.get('/api/logs?limit=100')
-  } catch { /* 日志面板独立容错，不影响主面板 */ }
-}
-
 async function startDetect() {
   try {
     await api.post('/api/run', {})
@@ -174,8 +155,7 @@ onMounted(() => {
   mq.addEventListener('change', syncMobile)
   reduceMotion.value = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   load()
-  loadLogs()
-  timer = setInterval(() => { load(true); loadLogs() }, 8000)
+  timer = setInterval(() => { load(true) }, 8000)
   window.addEventListener('mousemove', onParallax, { passive: true })
 })
 onUnmounted(() => {
@@ -402,31 +382,6 @@ onUnmounted(() => {
             <div v-else class="np2-empty">暂无分组数据</div>
           </section>
 
-          <section class="np2-card np2-rise" style="animation-delay:.62s">
-            <div class="np2-card-head">
-              <div><h2>系统日志</h2><p>logs · 最近 100 条</p></div>
-              <el-radio-group v-model="logLevelFilter" size="small">
-                <el-radio-button v-for="o in LOG_LEVEL_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</el-radio-button>
-              </el-radio-group>
-            </div>
-            <el-table v-if="filteredLogs.length" :data="filteredLogs" size="small" max-height="420" class="np2-table">
-              <el-table-column label="时间" width="120">
-                <template #default="{ row }">{{ formatTs(row.ts) }}</template>
-              </el-table-column>
-              <el-table-column label="级别" width="58">
-                <template #default="{ row }">
-                  <el-tag :type="row.level === 'ERROR' ? 'danger' : (row.level === 'WARN' ? 'warning' : 'info')" size="small">
-                    {{ logLevelLabel(row.level) }}
-                  </el-tag>
-                </template>
-              </el-table-column>
-              <el-table-column label="来源" width="76">
-                <template #default="{ row }">{{ logSourceLabel(row.source) }}</template>
-              </el-table-column>
-              <el-table-column prop="message" label="信息" show-overflow-tooltip />
-            </el-table>
-            <div v-else class="np2-empty">暂无匹配的日志</div>
-          </section>
         </div>
       </div>
 
@@ -436,7 +391,6 @@ onUnmounted(() => {
         <span class="np2-tag">score_trend</span>
         <span class="np2-tag">groups</span>
         <span class="np2-tag">share_history</span>
-        <span class="np2-tag">logs</span>
         <span class="np2-foot-end">全部为现有字段 · 零新增接口 ✓</span>
       </footer>
     </template>
