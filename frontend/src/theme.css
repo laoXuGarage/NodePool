@@ -701,3 +701,180 @@ a:hover { color: var(--np2-gold); }
     scroll-behavior: auto !important;
   }
 }
+
+/* ================================================================ 11. v1.020 视觉修正
+   只做呈现层修正：侧栏菜单、顶栏标签位、设置页列高、深色输入控件。
+   全部为追加覆盖，不改写上面任何规则。 */
+
+/* 11.1 侧栏：字号放大、图标与文字居中、菜单组垂直居中 */
+.np-sidebar { display: flex; flex-direction: column; }
+.np-sidebar .sidebar-head { flex: 0 0 auto; }
+.np-sidebar .sidebar-nav {
+  flex: 1 1 auto;
+  display: flex; flex-direction: column; justify-content: center;
+  gap: 10px; margin-top: 0; padding: 20px 0;
+}
+.np-sidebar .np-nav-caption {
+  padding: 0 12px 6px; font-size: 10.5px; letter-spacing: .22em; text-align: center;
+}
+.np-sidebar .nav-item {
+  min-height: 52px; justify-content: center; gap: 12px; padding: 10px 14px;
+  font-size: 15.5px; font-weight: 650; letter-spacing: .02em;
+}
+.np-sidebar .nav-item .el-icon { font-size: 20px; opacity: .9; }
+.np-sidebar .nav-item span { min-width: 4.6em; text-align: left; overflow: visible; text-overflow: clip; }
+.np-sidebar.is-collapsed .nav-item { justify-content: center; }
+.np-sidebar.is-collapsed .nav-item span,
+.np-sidebar.is-collapsed .np-nav-caption { display: none; }
+
+/* 11.2 顶栏右上角的仪表盘状态标签（由 Dashboard Teleport 注入） */
+.np-topbar-tools {
+  display: inline-flex; align-items: center; gap: 8px; min-width: 0;
+  --ink: #2f4a47; --gold: #e3a51b; --card: #ffffff; --text: #223a38;
+  --line: rgba(47, 74, 71, .12); --soft: rgba(47, 74, 71, .045);
+  --shadow: 0 8px 20px -12px rgba(31, 58, 55, .45);
+  --shadow-h: 0 12px 26px -12px rgba(31, 58, 55, .55);
+}
+:root[data-theme="dark"] .np-topbar-tools {
+  --card: #1d322e; --text: #e8f2ef; --line: rgba(255, 255, 255, .14);
+  --gold: #e9b32c; --ink: #24423c;
+  --shadow: 0 8px 20px -12px rgba(0, 0, 0, .6);
+  --shadow-h: 0 12px 26px -12px rgba(0, 0, 0, .7);
+}
+.np-topbar-tools .np2-tools { display: inline-flex; align-items: center; gap: 8px; }
+.np-topbar-tools .np2-chip {
+  height: 32px !important; padding: 0 12px !important; border-radius: 10px !important;
+  font-size: 11.5px !important; font-weight: 650; box-shadow: none !important;
+  white-space: nowrap;
+}
+.np-topbar-tools .np2-chip:hover { transform: translateY(-1px); }
+.np-topbar-tools .np2-chip.solid { color: #fff !important; }
+:root[data-theme="dark"] .np-topbar-tools .np2-chip.solid { background: #2b4a43 !important; color: #f0f6f4 !important; }
+.np-topbar-sep { width: 1px; height: 20px; margin: 0 2px; background: var(--np2-line); flex: 0 0 auto; }
+.np-top-actions .np-icon-btn:disabled { opacity: .5; cursor: default; }
+@media (max-width: 900px) { .np-topbar-tools { display: none; } }
+
+/* 11.3 系统设置：两列卡片底边齐平（只作用于设置页，不影响其它页面） */
+.np-settings-page > .el-row { align-items: stretch; }
+.np-settings-page > .el-row > .el-col {
+  display: flex; flex-direction: column; gap: 16px; min-width: 0;
+}
+.np-settings-page > .el-row > .el-col > .np-card {
+  flex: 0 0 auto; margin: 0 !important;
+}
+.np-settings-page > .el-row > .el-col > .np-card:last-child { flex: 1 1 auto; }
+
+/* 11.4 深色：输入 / 选择控件首屏即深色，不再出现「点一下才正常」的白底 */
+:root[data-theme="dark"] .el-input__wrapper,
+:root[data-theme="dark"] .el-textarea__inner,
+:root[data-theme="dark"] .el-select__wrapper,
+:root[data-theme="dark"] .el-input-number .el-input__wrapper,
+:root[data-theme="dark"] .el-date-editor .el-range-input,
+:root[data-theme="dark"] .el-select__input,
+:root[data-theme="dark"] .el-input__inner {
+  background-color: #1c322e !important;
+  background-image: none !important;
+  color: var(--np2-text) !important;
+  -webkit-text-fill-color: var(--np2-text) !important;
+  caret-color: var(--np2-text) !important;
+}
+:root[data-theme="dark"] .el-input__wrapper.is-focus,
+:root[data-theme="dark"] .el-textarea__inner:focus,
+:root[data-theme="dark"] .el-select__wrapper.is-focused {
+  background-color: #223c37 !important;
+}
+:root[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]),
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] textarea {
+  background-color: #1c322e !important;
+  color: var(--np2-text) !important;
+  border-color: var(--np2-line) !important;
+}
+/* 浏览器自动填充会把输入框刷白，交互后才恢复 —— 直接压住 */
+:root[data-theme="dark"] input:-webkit-autofill,
+:root[data-theme="dark"] input:-webkit-autofill:hover,
+:root[data-theme="dark"] input:-webkit-autofill:focus,
+:root[data-theme="dark"] textarea:-webkit-autofill,
+:root[data-theme="dark"] select:-webkit-autofill {
+  -webkit-text-fill-color: var(--np2-text) !important;
+  -webkit-box-shadow: 0 0 0 1000px #1c322e inset !important;
+  background-color: #1c322e !important;
+  background-image: none !important;
+  caret-color: var(--np2-text) !important;
+  transition: background-color 9999s ease-in-out 0s;
+}
+/* 下拉面板 / 弹出层 / 未选中的勾选项 */
+:root[data-theme="dark"] .el-select-dropdown,
+:root[data-theme="dark"] .el-popper.is-light,
+:root[data-theme="dark"] .el-picker__popper,
+:root[data-theme="dark"] .el-cascader__dropdown,
+:root[data-theme="dark"] .el-dropdown-menu,
+:root[data-theme="dark"] .el-autocomplete-suggestion,
+:root[data-theme="dark"] .el-checkbox:not(.is-checked) .el-checkbox__inner,
+:root[data-theme="dark"] .el-radio:not(.is-checked) .el-radio__inner,
+:root[data-theme="dark"] .el-switch__core {
+  background-color: #1d322e !important;
+  border-color: var(--np2-line) !important;
+  color: var(--np2-text) !important;
+}
+:root[data-theme="dark"] .el-popper.is-light .el-popper__arrow::before {
+  background-color: #1d322e !important;
+  border-color: var(--np2-line) !important;
+}
+/* 卡片与表格容器兜底，避免深色下出现整块白面板 */
+:root[data-theme="dark"] .np-card,
+:root[data-theme="dark"] .np-board-card,
+:root[data-theme="dark"] .np-stat,
+:root[data-theme="dark"] .np2-card,
+:root[data-theme="dark"] .el-table,
+:root[data-theme="dark"] .el-table__inner-wrapper,
+:root[data-theme="dark"] .el-table__body-wrapper,
+:root[data-theme="dark"] .el-table__header-wrapper,
+:root[data-theme="dark"] .el-table tr,
+:root[data-theme="dark"] .el-table th.el-table__cell,
+:root[data-theme="dark"] .el-table td.el-table__cell {
+  background-color: var(--np2-card) !important;
+}
+:root[data-theme="dark"] body,
+:root[data-theme="dark"] .np-main,
+:root[data-theme="dark"] .np-page { background-color: var(--np2-bg) !important; }
+
+/* 11.5 深色：styles.css 后半段残留的浅色硬编码（订阅输出 / 节点清单 / 检测面板）
+   这些类是图 5 白色大面板与白色输入区块的直接来源，之前只覆盖了 speed-* 一批。 */
+:root[data-theme="dark"] .np-node-list,
+:root[data-theme="dark"] .np-filter-row,
+:root[data-theme="dark"] .np-filter-item,
+:root[data-theme="dark"] .np-filter-box,
+:root[data-theme="dark"] .np-file,
+:root[data-theme="dark"] .np-current,
+:root[data-theme="dark"] .np-current.is-idle,
+:root[data-theme="dark"] .np-metric,
+:root[data-theme="dark"] .el-radio-group {
+  background-color: #1d322e !important;
+  border-color: var(--np2-line) !important;
+  color: var(--np2-text) !important;
+}
+:root[data-theme="dark"] .np-node-item { border-color: var(--np2-line) !important; }
+:root[data-theme="dark"] .np-node-item:nth-child(even) { background-color: rgba(255, 255, 255, .045) !important; }
+:root[data-theme="dark"] .np-filter-box textarea,
+:root[data-theme="dark"] .np-node-list textarea {
+  background-color: #1c322e !important;
+  color: var(--np2-text) !important;
+  border-color: var(--np2-line) !important;
+}
+:root[data-theme="dark"] .el-input.is-disabled .el-input__wrapper {
+  background-color: #172b27 !important;
+}
+:root[data-theme="dark"] .el-table__row:hover > td.el-table__cell {
+  background-color: rgba(233, 179, 44, .10) !important;
+}
+:root[data-theme="dark"] .el-radio-button.is-active .el-radio-button__inner {
+  background-color: #2b4a43 !important;
+  color: var(--np2-text) !important;
+}
+:root[data-theme="dark"] .np-current-result,
+:root[data-theme="dark"] .np-current-result.is-bad,
+:root[data-theme="dark"] .el-button--danger.is-plain {
+  background-color: rgba(255, 255, 255, .06) !important;
+  color: var(--np2-text) !important;
+}

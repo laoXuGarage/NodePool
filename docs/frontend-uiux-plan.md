@@ -1,6 +1,6 @@
 # NodePool 前端 UI/UX 改版方案与决策记录
 
-> 归档说明：本文是 v1.019 改版**方案阶段的调研、决策与分期记录**，保留原始推演过程（含当时标注的「待确认」事项）。最终落地结果与改动清单请以 [`frontend-uiux-v1.019.md`](./frontend-uiux-v1.019.md) 为准。
+> 归档说明：本文是 v1.019 改版**方案阶段的调研、决策与分期记录**，保留原始推演过程（含当时标注的「待确认」事项）。全站改版的落地结果见 [`frontend-uiux-v1.019.md`](./frontend-uiux-v1.019.md)，上线后的细节修正见 [`frontend-uiux-v1.020.md`](./frontend-uiux-v1.020.md)。
 >
 > 基于仓库 `laoXuGarage/NodePool` 当时 `main`（commit `d18d532`，v1.018）的只读分析。按仓库既有的版本策略，发布时 `backend/config.py` 的 `VERSION` 标识由 `v1.018` 递增为 `v1.019`；这是后端目录中唯一的改动，且不含任何功能或运行参数变更，其余红线全部成立。
 

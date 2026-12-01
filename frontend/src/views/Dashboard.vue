@@ -192,16 +192,20 @@ onUnmounted(() => {
       <div class="np2-blob b1" /><div class="np2-blob b2" /><div class="np2-blob b3" />
     </div>
 
+    <!-- 三个状态标签移到壳层右上角，页面头部保持干净 -->
+    <Teleport to="#np-topbar-tools">
+      <div class="np2-tools np2-tools-in-topbar">
+        <span class="np2-chip"><i class="np2-live" />实时</span>
+        <span class="np2-chip"><b>ECharts</b> 渲染</span>
+        <button type="button" class="np2-chip solid" @click="replay">重播动效</button>
+      </div>
+    </Teleport>
+
     <header class="np2-head np2-rise" style="animation-delay:.02s">
       <div>
         <div class="np2-eyebrow">Dashboard / 总览</div>
         <h1>节点池概览</h1>
         <p class="np2-sub">最近完成 {{ formatTs(runtime.last_cycle_at) }} · 每 8 秒自动刷新</p>
-      </div>
-      <div class="np2-tools">
-        <span class="np2-chip"><i class="np2-live" />实时</span>
-        <span class="np2-chip"><b>ECharts</b> 渲染</span>
-        <button type="button" class="np2-chip solid" @click="replay">重播动效</button>
       </div>
     </header>
 

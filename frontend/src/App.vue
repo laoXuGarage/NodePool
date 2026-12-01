@@ -11,7 +11,7 @@ const route = useRoute()
 const router = useRouter()
 const authed = computed(() => state.loggedIn)
 const ready = ref(false)
-const version = computed(() => state.version || '1.0.0')
+const version = computed(() => state.version || 'v1.0.0')
 
 const REPO_URL = 'https://github.com/laoXuGarage/NodePool'
 const checking = ref(false)
@@ -132,27 +132,6 @@ function onMenu(path) {
         </button>
       </nav>
 
-      <div class="sidebar-foot">
-        <div class="account-row">
-          <span class="avatar" aria-hidden="true">N</span>
-          <span class="account-copy">
-            <strong>管理员</strong>
-            <span class="np-version-line">
-              <span>{{ version }}</span>
-              <a class="np-github" :href="REPO_URL" target="_blank" rel="noopener"
-                 title="GitHub 仓库" aria-label="GitHub 仓库">
-                <GithubIcon :size="15" />
-              </a>
-            </span>
-          </span>
-        </div>
-        <div class="foot-actions">
-          <button type="button" class="np-check-update" :disabled="checking" @click="checkUpdate">
-            <el-icon><RefreshRight /></el-icon><span>检查更新</span>
-          </button>
-          <button type="button" class="np-quit" @click="doLogout">退出登录</button>
-        </div>
-      </div>
     </aside>
 
     <!-- 移动：顶部条 -->
@@ -178,6 +157,7 @@ function onMenu(path) {
         <button type="button" class="np-icon-btn" title="退出登录" aria-label="退出登录" @click="doLogout">
           <el-icon><SwitchButton /></el-icon>
         </button>
+        <div id="np-topbar-tools" class="np-topbar-tools" />
       </div>
     </header>
 
@@ -203,7 +183,16 @@ function onMenu(path) {
              title="GitHub 仓库" aria-label="GitHub 仓库">
             <GithubIcon :size="16" />
           </a>
-          <span class="np-ver"><span class="np-ver-text">v{{ version }}</span></span>
+          <span class="np-ver"><span class="np-ver-text">{{ version }}</span></span>
+          <span class="np-topbar-sep" aria-hidden="true" />
+          <button type="button" class="np-icon-btn" :disabled="checking"
+                  title="检查更新" aria-label="检查更新" @click="checkUpdate">
+            <el-icon><RefreshRight /></el-icon>
+          </button>
+          <button type="button" class="np-icon-btn" title="退出登录" aria-label="退出登录" @click="doLogout">
+            <el-icon><SwitchButton /></el-icon>
+          </button>
+          <div id="np-topbar-tools" class="np-topbar-tools" />
         </div>
       </div>
 

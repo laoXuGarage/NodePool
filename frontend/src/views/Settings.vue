@@ -85,7 +85,7 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="np-page" v-loading="loading">
+  <div class="np-page np-settings-page" v-loading="loading">
     <h2 class="np-page-title">系统设置</h2>
     <div class="np-page-desc">检测只判断当前节点池中的节点；一轮检测完成后自动按延迟门槛与标签筛选生成订阅，单点补测达标后也会并入订阅。</div>
 
