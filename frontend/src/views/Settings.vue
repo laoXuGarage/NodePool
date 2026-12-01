@@ -220,7 +220,7 @@ onUnmounted(() => { if (logTimer) clearInterval(logTimer) })
             <input type="file" accept=".db,.sqlite,.sqlite3" @change="onFile" />
             <span>{{ file?.name || '选择备份文件' }}</span>
           </label>
-          <div style="margin-top:12px">
+          <div style="margin-top:auto;padding-top:16px">
             <el-button type="warning" :loading="uploading" @click="restore">上传并恢复</el-button>
           </div>
         </div>
@@ -232,7 +232,9 @@ onUnmounted(() => { if (logTimer) clearInterval(logTimer) })
             <el-form-item label="当前密码"><el-input v-model="password.old_password" type="password" show-password /></el-form-item>
             <el-form-item label="新密码"><el-input v-model="password.new_password" type="password" show-password /></el-form-item>
           </el-form>
-          <el-button type="primary" @click="changePassword">更新密码</el-button>
+          <div style="margin-top:auto;padding-top:16px">
+            <el-button type="primary" @click="changePassword">更新密码</el-button>
+          </div>
         </div>
       </el-col>
     </el-row>
