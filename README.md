@@ -217,7 +217,7 @@ docker compose up -d
 | 变量 | 默认值 | 用途 |
 | --- | --- | --- |
 | `NODEPOOL_IMAGE` | `ghcr.io/laoxugarage/nodepool:latest` | 容器镜像地址，也可以锁定为具体版本标签 |
-| `NODEPOOL_PORT` | `11020` | 宿主机访问端口，容器内部端口为 `8080` |
+| `NODEPOOL_PORT` | `11020` | 宿主机访问端口，当前实际部署的容器内部服务端口为 `11050` |
 | `NODEPOOL_DATA_ROOT` | `/opt/nodepool` | 数据、配置、日志和备份的宿主机根目录 |
 | `NODEPOOL_ADMIN_PASSWORD` | `nodepool` | 初始管理密码，登录后可以在后台修改 |
 | `NODEPOOL_SECRET` | `please-change-this-secret` | 会话签名密钥，部署时应改为足够长的随机字符串 |
