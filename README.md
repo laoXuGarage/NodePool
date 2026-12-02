@@ -258,9 +258,9 @@ sudo npup v1.028    # 将 .env 锁定到指定版本后升级
 
 脚本会先尝试从镜像仓库拉取；拉取失败时，会尝试下载对应 Release 的 amd64 离线包并导入，最后重建容器。指定版本时，应确保该版本具有对应镜像或离线包。
 
-## 项目说明与版权声明
+## 版权声明
 
-NodePool 当前正在准备闭源。本次 README 调整不改变仓库权限、Release 分发方式或部署脚本；后续授权与分发安排以项目正式发布的信息为准。
+NodePool 为私有项目，保留所有权利。
 
 Copyright © 2026 laoXuGarage. All rights reserved.
 
