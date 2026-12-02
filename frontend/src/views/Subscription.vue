@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, formatTs } from '../api'
+import { isNarrow } from '../device'
 
 const info = ref(null)
 const form = ref({ sub_name: '', sub_token: '', regenerate_token: false })
@@ -10,7 +11,7 @@ const saving = ref(false)
 const isMobile = ref(false)
 const listTab = ref('published')
 let mq = null
-function syncMobile(e) { isMobile.value = e.matches }
+function syncMobile(e) { isMobile.value = isNarrow(e.matches) }
 
 const fullLinks = computed(() => {
   if (!info.value) return {}
@@ -140,7 +141,7 @@ function regen() { form.value.regenerate_token = true; ElMessage.info('保存后
 
 onMounted(async () => {
   mq = window.matchMedia('(max-width: 768px)')
-  isMobile.value = mq.matches
+  isMobile.value = isNarrow(mq.matches)
   mq.addEventListener('change', syncMobile)
   await load()
 })

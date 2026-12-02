@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api, formatTs, prettyBytes } from '../api'
+import { isNarrow } from '../device'
 
 const items = ref([])
 const loading = ref(false)
@@ -25,7 +26,7 @@ const filterDefaultKeywords = ref([])
 const filterNewKeyword = ref('')
 const isMobile = ref(false)
 let mq = null
-function syncMobile(e) { isMobile.value = e.matches }
+function syncMobile(e) { isMobile.value = isNarrow(e.matches) }
 
 async function load() {
   loading.value = true
@@ -212,7 +213,7 @@ async function remove(row) {
 
 onMounted(() => {
   mq = window.matchMedia('(max-width: 768px)')
-  isMobile.value = mq.matches
+  isMobile.value = isNarrow(mq.matches)
   mq.addEventListener('change', syncMobile)
   load()
   loadSystem()
