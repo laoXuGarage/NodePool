@@ -1,6 +1,39 @@
 # NodePool
 
-NodePool 是一个面向个人及单管理员自托管场景的多机场节点池管理工具。它将多个机场订阅汇总到统一节点池，通过业务访问探测、独立下载测速、机场质量评分和规则筛选，帮助用户从大量节点中找出符合自己使用要求的节点，并统一输出给不同代理客户端。
+NodePool 是一个可自行部署的多机场节点池管理工具，适合个人或单管理员自托管使用。它将多个机场订阅汇总到统一节点池，通过业务访问探测、独立下载测速、机场质量评分和规则筛选，帮助用户从大量节点中找出符合自己使用要求的节点，并统一输出给不同代理客户端。
+
+## 界面预览
+
+![NodePool 界面轮播预览](docs/images/preview.gif)
+
+<details>
+<summary>查看各功能页面截图</summary>
+
+### 仪表盘
+
+![仪表盘](docs/images/dashboard.png)
+
+### 缓存池
+
+![缓存池节点列表](docs/images/nodes.png)
+
+### 机场管理
+
+![机场管理](docs/images/airports.png)
+
+### 节点标签与下载测速
+
+![节点标签与测速](docs/images/groups.png)
+
+### 订阅输出
+
+![订阅输出](docs/images/subscription.png)
+
+### 系统设置
+
+![系统设置](docs/images/settings.png)
+
+</details>
 
 ## NodePool 是什么
 
@@ -102,39 +135,6 @@ NodePool 通过统一的 `/sub/all` 入口提供订阅，并使用 **Token** 控
 4. **按需测速与查看评分**：使用独立下载测速补充速度信息，并结合近 7 天评分和趋势比较机场。
 5. **调整筛选规则**：设置必选业务、延迟门槛、关键词和速度状态；如有需要，手动重新生成订阅。
 6. **接入客户端**：在订阅输出页复制对应格式的 Token 地址，并添加到代理客户端。
-
-## 界面预览
-
-![NodePool 界面轮播预览](docs/images/preview.gif)
-
-<details>
-<summary>查看各功能页面截图</summary>
-
-### 仪表盘
-
-![仪表盘](docs/images/dashboard.png)
-
-### 缓存池
-
-![缓存池节点列表](docs/images/nodes.png)
-
-### 机场管理
-
-![机场管理](docs/images/airports.png)
-
-### 节点标签与下载测速
-
-![节点标签与测速](docs/images/groups.png)
-
-### 订阅输出
-
-![订阅输出](docs/images/subscription.png)
-
-### 系统设置
-
-![系统设置](docs/images/settings.png)
-
-</details>
 
 ## 支持的客户端与订阅格式
 
@@ -258,10 +258,10 @@ sudo npup v1.028    # 将 .env 锁定到指定版本后升级
 
 脚本会先尝试从镜像仓库拉取；拉取失败时，会尝试下载对应 Release 的 amd64 离线包并导入，最后重建容器。指定版本时，应确保该版本具有对应镜像或离线包。
 
-## 版权声明
+## 使用与维护说明
 
-NodePool 是个人项目，源码与文档暂不按开源项目发布。
+NodePool 由个人维护，可按当前版本部署使用；源码、文档和后续功能调整由作者统一维护。使用中遇到问题或有功能建议，可以反馈给作者，由作者安排后续修改。
 
-Copyright © 2026 laoXuGarage. All rights reserved.
+Copyright © 2026 laoXuGarage.
 
 第三方组件、客户端及依赖项目的名称和权利归各自权利人所有。
