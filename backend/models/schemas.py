@@ -93,6 +93,7 @@ class SettingsIn(BaseModel):
     speed_window_end: Optional[str] = Field(default=None, pattern=r"^[0-2][0-9]:[0-5][0-9]$")
     speed_schedule_every_days: Optional[int] = Field(default=None, ge=1, le=30)
     speed_traffic_limit_mb: Optional[int] = Field(default=None, ge=1, le=1024)
+    speed_rate_limit_mb_s: Optional[float] = Field(default=None, ge=0, le=1024)
     speed_result_ttl_days: Optional[int] = Field(default=None, ge=1, le=30)
     speed_grade_excellent: Optional[float] = Field(default=None, gt=0, le=1024)
     speed_grade_good: Optional[float] = Field(default=None, gt=0, le=1024)

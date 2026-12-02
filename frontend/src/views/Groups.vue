@@ -113,6 +113,7 @@ async function saveSpeed() {
       speed_window_end: speedForm.value.speed_window_end || '23:30',
       speed_schedule_every_days: speedNumber('speed_schedule_every_days'),
       speed_traffic_limit_mb: speedNumber('speed_traffic_limit_mb'),
+      speed_rate_limit_mb_s: speedNumber('speed_rate_limit_mb_s'),
       speed_result_ttl_days: speedNumber('speed_result_ttl_days'),
       speed_connections: speedNumber('speed_connections'),
       speed_parallel_nodes: speedNumber('speed_parallel_nodes'),
@@ -351,8 +352,12 @@ onUnmounted(() => {
               <el-input-number v-model="speedForm.speed_traffic_limit_mb" :min="1" :max="1024"
                                :step="10" class="speed-num" />
             </el-form-item>
+            <el-form-item label="限速 MB/s">
+              <el-input-number v-model="speedForm.speed_rate_limit_mb_s" :min="0" :max="1024"
+                               :step="1" class="speed-num" />
+            </el-form-item>
             <div class="speed-cap-note">
-              仅完整测完的测速地址计入上限；失败或未跑完的地址不占额度，重试和下一个地址仍拿完整上限。
+              流量上限：完整测完的地址才计入额度，失败或未跑完不占额度。限速填 0 表示不限制测速速率。
             </div>
             <el-form-item label="开始时间">
               <el-time-picker v-model="speedForm.speed_window_start" format="HH:mm"

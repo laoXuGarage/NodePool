@@ -21,7 +21,7 @@ SETTING_KEYS = [
     "speed_sample_seconds", "speed_connect_timeout", "speed_total_timeout",
     "speed_retry", "speed_schedule_enabled", "speed_timezone",
     "speed_window_start", "speed_window_end", "speed_schedule_every_days",
-    "speed_traffic_limit_mb", "speed_result_ttl_days",
+    "speed_traffic_limit_mb", "speed_rate_limit_mb_s", "speed_result_ttl_days",
     "speed_grade_excellent", "speed_grade_good", "speed_grade_poor",
 ]
 
