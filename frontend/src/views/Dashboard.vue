@@ -5,6 +5,7 @@ import { api, formatTs } from '../api'
 import NpChart from '../components/charts/NpChart.vue'
 import NpCountUp from '../components/charts/NpCountUp.vue'
 import { isDark } from '../theme'
+import { isNarrow } from '../device'
 import {
   buildScoreTrendOption,
   buildRingOption,
@@ -22,7 +23,7 @@ const reduceMotion = ref(false)
 const replayKey = ref(0)
 let mq = null
 let timer = null
-function syncMobile(e) { isMobile.value = e.matches }
+function syncMobile(e) { isMobile.value = isNarrow(e.matches) }
 
 const runtime = computed(() => (data.value?.runtime) || {})
 const progress = computed(() => runtime.value.progress || 0)
@@ -151,7 +152,7 @@ function onParallax(e) {
 
 onMounted(() => {
   mq = window.matchMedia('(max-width: 768px)')
-  isMobile.value = mq.matches
+  isMobile.value = isNarrow(mq.matches)
   mq.addEventListener('change', syncMobile)
   reduceMotion.value = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   load()

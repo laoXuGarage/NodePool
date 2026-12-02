@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, checkAuth, logout, state } from './api'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { isDark, toggleTheme } from './theme'
+import { isNarrow, applyDeviceMarker } from './device'
 
 const route = useRoute()
 const router = useRouter()
@@ -20,7 +21,7 @@ const isLogin = computed(() => route.name === 'login')
 const isMobile = ref(false)
 let mq = null
 function syncMobile(e) {
-  isMobile.value = e.matches
+  isMobile.value = isNarrow(e.matches)
 }
 
 const menus = [
@@ -80,8 +81,9 @@ async function checkUpdate() {
 }
 
 onMounted(async () => {
+  applyDeviceMarker()
   mq = window.matchMedia('(max-width: 900px)')
-  isMobile.value = mq.matches
+  isMobile.value = isNarrow(mq.matches)
   mq.addEventListener('change', syncMobile)
   await refresh()
 })

@@ -309,6 +309,10 @@ a { color: var(--np-accent); }
 
 .np-main { flex: 1; min-width: 0; }
 
+/* 桌面 UA 兜底：iOS 请求桌面网站后窄视口仍恢复桌面左栏骨架 */
+html[data-device="desktop"] .np-shell { display: flex; }
+html[data-device="desktop"] .np-main { padding-bottom: 0; }
+
 /* 移动：顶部条 + 底部胶囊导航 */
 .mobile-topbar, .mobile-nav { display: none; }
 @media (max-width: 900px) {

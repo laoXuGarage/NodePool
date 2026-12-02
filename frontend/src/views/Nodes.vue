@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, formatTs } from '../api'
+import { isNarrow } from '../device'
 
 const items = ref([])
 const total = ref(0)
@@ -19,7 +20,7 @@ const testing = ref('')
 const isMobile = ref(false)
 const filtersOpen = ref(false)
 let mq = null
-function syncMobile(e) { isMobile.value = e.matches }
+function syncMobile(e) { isMobile.value = isNarrow(e.matches) }
 
 const protocols = ref([])
 const regions = ref([])
@@ -170,7 +171,7 @@ function groupCellTip(row, gid) {
 
 onMounted(async () => {
   mq = window.matchMedia('(max-width: 768px)')
-  isMobile.value = mq.matches
+  isMobile.value = isNarrow(mq.matches)
   mq.addEventListener('change', syncMobile)
   await loadMeta()
   await load()
