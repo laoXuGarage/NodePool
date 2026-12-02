@@ -217,7 +217,7 @@ docker compose up -d
 | 变量 | 默认值 | 用途 |
 | --- | --- | --- |
 | `NODEPOOL_IMAGE` | `ghcr.io/laoxugarage/nodepool:latest` | 容器镜像地址，也可以锁定为具体版本标签 |
-| `NODEPOOL_PORT` | `11020` | 宿主机访问端口，当前实际部署的容器内部服务端口为 `11050` |
+| `NODEPOOL_PORT` | `11020` | 宿主机访问端口，映射到容器内部 `8080` 端口 |
 | `NODEPOOL_DATA_ROOT` | `/opt/nodepool` | 数据、配置、日志和备份的宿主机根目录 |
 | `NODEPOOL_ADMIN_PASSWORD` | `nodepool` | 初始管理密码，登录后可以在后台修改 |
 | `NODEPOOL_SECRET` | `please-change-this-secret` | 会话签名密钥，部署时应改为足够长的随机字符串 |
@@ -260,8 +260,8 @@ sudo npup v1.028    # 将 .env 锁定到指定版本后升级
 
 ## 版权声明
 
-NodePool 为私有项目，保留所有权利。
+NodePool 是个人项目，源码与文档暂不按开源项目发布。
 
 Copyright © 2026 laoXuGarage. All rights reserved.
 
-本文档不改变任何第三方组件、客户端或依赖项目的许可条件，相关名称与权利归各自权利人所有。
+第三方组件、客户端及依赖项目的名称和权利归各自权利人所有。
