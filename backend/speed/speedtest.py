@@ -389,7 +389,8 @@ async def _confirm_source_failure(source: dict) -> bool:
 
 async def _worker(client: httpx.AsyncClient, url: str, window: tuple[int, int],
                   warmup: float, sample: float, conn_timeout: float,
-                  total_deadline: float, max_bytes: int | None = None) -> WorkerSample:
+                  total_deadline: float, max_bytes: int | None = None,
+                  rate_bytes_per_s: float | None = None) -> WorkerSample:
     start, end = window
     request = client.build_request("GET", url, headers={"Range": f"bytes={start}-{end}"})
     marks = _timings(request)
@@ -449,6 +450,11 @@ async def _worker(client: httpx.AsyncClient, url: str, window: tuple[int, int],
                 chunk = chunk[:max(0, max_bytes - total_bytes)]
                 traffic_limited = True
             total_bytes += len(chunk)
+            if rate_bytes_per_s and rate_bytes_per_s > 0:
+                elapsed = time.perf_counter() - began
+                target = total_bytes / rate_bytes_per_s
+                if target > elapsed:
+                    await asyncio.sleep(target - elapsed)
             last_data = time.perf_counter()
             if measure_start is None:
                 if last_data - began < warmup:
@@ -501,11 +507,13 @@ async def _test_source(source: dict, proxy_port: int, node: dict,
     per_worker = None
     if max_bytes is not None:
         per_worker = max(1, int(max_bytes) // max(1, len(windows)))
+    overall_rate = settings.get("rate_limit_bytes_per_s") or 0
+    per_worker_rate = (overall_rate / len(windows)) if overall_rate > 0 and windows else None
     proxy = f"socks5://127.0.0.1:{proxy_port}"
     client = _client(proxy, conn_timeout)
     try:
         tasks = [_worker(client, source["url"], w, warmup, sample, conn_timeout,
-                         total_timeout, per_worker) for w in windows]
+                         total_timeout, per_worker, per_worker_rate) for w in windows]
         results = await asyncio.wait_for(asyncio.gather(*tasks, return_exceptions=True),
                                          timeout=total_timeout)
     except asyncio.TimeoutError:
@@ -573,6 +581,7 @@ def _settings() -> dict:
         "primary": max(1, min(db.get_int("speed_primary_sources", 3), 5)),
         "traffic_limit_mb": limit_mb,
         "traffic_limit_bytes": limit_mb * 1024 * 1024,
+        "rate_limit_bytes_per_s": max(0.0, float(db.get("speed_rate_limit_mb_s", "0") or 0)) * 1048576,
         "ttl_days": max(1, min(db.get_int("speed_result_ttl_days", 3), 30)),
     }
 

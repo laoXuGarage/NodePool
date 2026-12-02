@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 
 APP_NAME = "NodePool"
-VERSION = "v1.026"
+VERSION = "v1.027"
 
 REPO_URL = "https://github.com/laoXuGarage/NodePool"
 UPDATE_CHECK_URL = "https://api.github.com/repos/laoXuGarage/NodePool/releases/latest"
@@ -142,6 +142,7 @@ DEFAULT_SETTINGS = {
     "speed_schedule_every_days": "1",
     "speed_schedule_last_date": "",
     "speed_traffic_limit_mb": "50",
+    "speed_rate_limit_mb_s": "0",
     "speed_result_ttl_days": "3",
     # 四档速度阈值，单位 MB/s（512 KB/s = 0.5 MB/s）
     "speed_grade_excellent": "5",
