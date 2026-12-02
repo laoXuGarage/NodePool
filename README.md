@@ -4,6 +4,22 @@
 
 单 Docker 容器运行，SQLite 存业务数据，前端由后端直接托管；离线包仅提供 `linux/amd64`。
 
+## 界面预览
+
+![NodePool 界面轮播预览](docs/images/preview.gif)
+
+![仪表盘](docs/images/dashboard.png)
+
+![缓存池节点列表](docs/images/nodes.png)
+
+![机场管理](docs/images/airports.png)
+
+![节点标签与测速](docs/images/groups.png)
+
+![订阅输出](docs/images/subscription.png)
+
+![系统设置](docs/images/settings.png)
+
 ## 默认业务
 
 | 业务 | 标签 | 探测目标 |
@@ -42,7 +58,7 @@ docker compose up -d
 | --- | --- | --- |
 | `NODEPOOL_IMAGE` | `ghcr.io/laoxugarage/nodepool:latest` | 镜像地址，可锁定为版本标签 |
 | `NODEPOOL_PORT` | `11020` | 宿主机端口（容器内为 `8080`） |
-| `NODEPOOL_DATA_ROOT` | `/opt/nodepool` | 持久化数据根目录（data/config/logs/backup 挂到其下），与 compose 文件目录分离 |
+| `NODEPOOL_DATA_ROOT` | `/opt/nodepool` | 持久化数据根目录，与 compose 文件目录分离 |
 | `NODEPOOL_ADMIN_PASSWORD` | `nodepool` | 首次登录管理密码，登录后可在后台修改 |
 | `NODEPOOL_SECRET` | 内置默认值 | 会话签名密钥，生产环境务必改为随机串 |
 | `NODEPOOL_TEST_ENGINE` | `mihomo` | `mihomo` 全协议检测；`tcp` 仅连通性 |
@@ -62,13 +78,13 @@ NODEPOOL_DATA_ROOT/
 
 ## 离线安装（无法拉取 GHCR 时）
 
-在 [Releases](https://github.com/laoXuGarage/NodePool/releases) 下载唯一的 amd64 包 `nodepool-<版本>-amd64.tar.gz`，在 NAS 上导入：
+在 [Releases](https://github.com/laoXuGarage/NodePool/releases) 下载 amd64 包 `nodepool-<版本>-amd64.tar.gz`，在主机上导入：
 
 ```bash
 docker load < nodepool-v1.000-amd64.tar.gz
 ```
 
-然后把 `.env` 里的 `NODEPOOL_IMAGE` 指向包内标签（如 `ghcr.io/laoxugarage/nodepool:v1.000`），再 `docker compose up -d`。
+然后把 `.env` 里的 `NODEPOOL_IMAGE` 指向包内标签，再 `docker compose up -d`。
 
 ## 升级
 
