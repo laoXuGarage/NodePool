@@ -582,6 +582,9 @@ def _loon_uri(node: dict) -> str:
         net = str(p.get("network") or "tcp").lower()
         net = "http" if net == "h2" else net
         security = str(p.get("security") or "none").lower()
+        is_reality = security == "reality" and p.get("publicKey")
+        if not is_reality and security == "reality":
+            security = "tls"  # 缺公钥的误标节点回退普通 TLS
         q = {"encryption": "none", "security": security, "type": net,
              "sni": p.get("sni", ""), "fp": p.get("fingerprint", ""),
              "alpn": p.get("alpn", "")}
@@ -589,8 +592,8 @@ def _loon_uri(node: dict) -> str:
             q.update({"path": p.get("path", ""), "host": p.get("host", "")})
         if p.get("flow"):
             q["flow"] = p["flow"]
-        if security == "reality":
-            q.update({"pbk": p.get("publicKey", ""), "sid": p.get("shortId", "")})
+        if is_reality:
+            q.update({"pbk": p["publicKey"], "sid": p.get("shortId", "")})
         return f"vless://{p.get('uuid','')}@{server}:{port}?{_q(q)}#{name}"
     if t == "trojan":
         net = str(p.get("network") or "tcp").lower()

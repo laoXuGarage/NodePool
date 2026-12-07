@@ -211,8 +211,12 @@ def parse_vless(link: str) -> dict | None:
         params["path"] = query.get("path") or "/"
         params["host"] = query.get("host") or ""
     if security == "reality":
-        params["publicKey"] = query.get("pbk") or ""
-        params["shortId"] = query.get("sid") or ""
+        pbk = query.get("pbk") or ""
+        if pbk:
+            params["publicKey"] = pbk
+            params["shortId"] = query.get("sid") or ""
+        else:
+            params["security"] = "tls"  # Reality 缺公钥，按普通 TLS 处理
     if query.get("alpn"):
         params["alpn"] = query.get("alpn")
     return _make("vless", server, port, params, unquote(parts.fragment))
@@ -421,9 +425,14 @@ def clash_to_node(proxy: dict) -> dict | None:
         params["serviceName"] = grpc.get("grpc-service-name") or ""
     reality = proxy.get("reality-opts") or {}
     if isinstance(reality, dict):
-        params["security"] = "reality"
-        params["publicKey"] = reality.get("public-key") or ""
-        params["shortId"] = reality.get("short-id") or ""
+        pbk = reality.get("public-key") or ""
+        sid = reality.get("short-id") or ""
+        # 只有确实携带 Reality 公钥才算 Reality；
+        # 空 reality-opts / 缺公钥的 TLS 线路不能误标成 Reality。
+        if pbk:
+            params["security"] = "reality"
+            params["publicKey"] = pbk
+            params["shortId"] = sid
     if proxy.get("tls") or proxy.get("reality-opts"):
         params.setdefault("security", "tls")
     port = _int(proxy.get("port"))
@@ -549,12 +558,13 @@ def clash_proxy(node: dict, name: str) -> dict:
         elif net == "h2":
             base["h2-opts"] = {"path": p.get("path") or "/",
                                "host": [p["host"]] if p.get("host") else []}
-        if p.get("security") == "reality":
+        if p.get("security") == "reality" and p.get("publicKey"):
             base["tls"] = True
-            base["reality-opts"] = {"public-key": p.get("publicKey", ""),
+            base["reality-opts"] = {"public-key": p["publicKey"],
                                     "short-id": p.get("shortId", "")}
             base["client-fingerprint"] = p.get("fingerprint") or "chrome"
-        elif p.get("security") == "tls":
+        elif p.get("security") in ("tls", "reality"):
+            # 兜底：历史脏数据里被误标 reality 但缺公钥的节点，按普通 TLS 输出
             base["tls"] = True
         if p.get("sni"):
             base["servername"] = p["sni"]
@@ -676,7 +686,9 @@ def to_uri(node: dict) -> str:
         return "vmess://" + base64.b64encode(
             json.dumps(data, ensure_ascii=False).encode()).decode()
     if t == "vless":
-        q = {"type": p.get("network", "tcp"), "security": p.get("security", "none"),
+        is_reality = p.get("security") == "reality" and p.get("publicKey")
+        sec = "reality" if is_reality else ("tls" if p.get("security") in ("tls", "reality") else "none")
+        q = {"type": p.get("network", "tcp"), "security": sec,
              "sni": p.get("sni", ""), "fp": p.get("fingerprint", "")}
         if p.get("path"):
             q["path"] = p["path"]
