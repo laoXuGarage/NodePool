@@ -278,6 +278,7 @@ a:hover { color: var(--np2-gold); }
 .np-sidebar .brand-copy strong,
 .np-sidebar .brand-copy span { color: #eef5f3; }
 .np-sidebar .brand-copy span { color: rgba(255, 255, 255, .52); }
+.np-sidebar .np-brand .np-word-main { color: #eef5f3; }
 .np-sidebar .sidebar-head { position: relative; z-index: 1; }
 
 .np-sidebar .sidebar-nav { position: relative; z-index: 1; }

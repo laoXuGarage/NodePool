@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { login } from '../api'
 import { isDark, toggleTheme } from '../theme'
+import BrandLogo from '../components/BrandLogo.vue'
 
 const router = useRouter()
 const password = ref('')
@@ -32,7 +33,7 @@ async function submit() {
     </button>
     <div class="login-card">
       <div class="logo-line">
-        <div class="logo">NP</div>
+        <BrandLogo :size="50" mark-only />
         <div>
           <div class="name">NodePool</div>
           <div class="sub">多机场缓存池 · 统一订阅</div>
@@ -124,13 +125,6 @@ async function submit() {
 @keyframes loginIn { from { opacity: 0; transform: translateY(20px) scale(.985); } to { opacity: 1; transform: none; } }
 
 .logo-line { display: flex; gap: 14px; align-items: center; margin-bottom: 30px; }
-.logo {
-  width: 50px; height: 50px; border-radius: 15px;
-  background: linear-gradient(145deg, #e9b52c, #cf9210);
-  color: #2a2410; font-size: 16px; font-weight: 800; letter-spacing: -.04em;
-  display: flex; align-items: center; justify-content: center;
-  box-shadow: 0 10px 24px -8px rgba(227, 165, 27, .6), inset 0 1px 0 rgba(255, 255, 255, .35);
-}
 .name { font-size: 24px; line-height: 1.15; font-weight: 750; letter-spacing: -.035em; }
 .sub { font-size: 12.5px; color: #7d918e; margin-top: 4px; }
 :root[data-theme="dark"] .sub { color: #8fa9a4; }
@@ -143,7 +137,6 @@ async function submit() {
 @media (max-width: 768px) {
   .login-wrap { padding: 18px; align-items: center; }
   .login-card { width: 100%; max-width: 392px; padding: 30px 22px 22px; border-radius: 24px; }
-  .logo { width: 46px; height: 46px; border-radius: 13px; }
   .name { font-size: 21px; }
   .logo-line { margin-bottom: 25px; }
   .login-theme { top: 16px; right: 16px; }

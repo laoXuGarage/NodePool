@@ -1,27 +1,42 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="64" height="64">
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="0.9" y2="1">
-      <stop offset="0%" stop-color="#4A8BFF"/>
-      <stop offset="52%" stop-color="#2C6AEE"/>
-      <stop offset="100%" stop-color="#1B44C8"/>
+    <linearGradient id="npInk" x1="0" y1="0" x2="0.85" y2="1">
+      <stop offset="0%" stop-color="#3E615B"/>
+      <stop offset="46%" stop-color="#2F4A47"/>
+      <stop offset="100%" stop-color="#223936"/>
     </linearGradient>
-    <linearGradient id="gl" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity=".34"/>
-      <stop offset="46%" stop-color="#ffffff" stop-opacity=".06"/>
+    <linearGradient id="npGloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity=".20"/>
+      <stop offset="46%" stop-color="#ffffff" stop-opacity=".05"/>
       <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
     </linearGradient>
+    <radialGradient id="npInner" cx="0.32" cy="0.26" r="0.72">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity=".16"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
   </defs>
-  <rect x="0" y="0" width="40" height="40" rx="11.5" fill="url(#g)"/>
-  <rect x="0" y="0" width="40" height="40" rx="11.5" fill="url(#gl)"/>
+
+  <!-- 底板：墨绿渐变，贴合侧栏主色 -->
+  <rect x="0" y="0" width="40" height="40" rx="11.5" fill="url(#npInk)"/>
+  <rect x="0" y="0" width="40" height="40" rx="11.5" fill="url(#npInner)"/>
+  <rect x="0" y="0" width="40" height="40" rx="11.5" fill="url(#npGloss)"/>
+  <rect x="0.8" y="0.8" width="38.4" height="38.4" rx="11" fill="none"
+        stroke="#ffffff" stroke-opacity=".18" stroke-width="1.2"/>
+
+  <!-- 汇聚结构：多机场节点 → 中心节点池 -->
   <g stroke="#ffffff" stroke-linecap="round" fill="none">
-    <path d="M12.9 12.5 L17 16.4" stroke-width="2.1" stroke-opacity=".92"/>
-    <path d="M27.1 12.5 L23 16.4" stroke-width="2.1" stroke-opacity=".92"/>
-    <path d="M20 25.6 L20 22.6" stroke-width="2.1" stroke-opacity=".92"/>
+    <path d="M13.0 12.6 L17.2 16.3" stroke-width="2.1" stroke-opacity=".88"/>
+    <path d="M27.0 12.6 L22.8 16.3" stroke-width="2.1" stroke-opacity=".88"/>
+    <path d="M20 25.7 L20 22.8" stroke-width="2.1" stroke-opacity=".88"/>
   </g>
-  <circle cx="11.6" cy="11.2" r="3.2" fill="#ffffff"/>
-  <circle cx="28.4" cy="11.2" r="3.2" fill="#ffffff"/>
-  <circle cx="20" cy="28" r="3.2" fill="#ffffff"/>
-  <circle cx="20" cy="19.2" r="6.1" fill="none" stroke="#ffffff" stroke-width="1.1" stroke-opacity=".42"/>
-  <circle cx="20" cy="19.2" r="3.9" fill="#ffffff"/>
-  <circle cx="20" cy="19.2" r="1.55" fill="#2C6AEE" fill-opacity=".55"/>
+  <g fill="#ffffff">
+    <circle cx="11.6" cy="11.2" r="3.0"/>
+    <circle cx="28.4" cy="11.2" r="3.0"/>
+    <circle cx="20" cy="28" r="3.0"/>
+  </g>
+
+  <!-- 中心节点池：金色高光圆 + 墨绿内孔 -->
+  <circle cx="20" cy="19.2" r="6.1" fill="none" stroke="#ffffff" stroke-width="1.1" stroke-opacity=".30"/>
+  <circle cx="20" cy="19.2" r="4.1" fill="#E3A51B"/>
+  <circle cx="20" cy="19.2" r="1.55" fill="#263F3C"/>
 </svg>
