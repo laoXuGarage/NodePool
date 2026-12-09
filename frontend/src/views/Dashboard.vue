@@ -279,11 +279,18 @@ onUnmounted(() => {
                   </div>
                 </template>
               </el-table-column>
-              <el-table-column label="总分" width="64" align="center">
+              <el-table-column label="总分" min-width="148">
                 <template #default="{ row }">
-                  <span class="np2-score-total" :style="{ color: totalColor(row.score?.total) }">
-                    {{ row.score?.total == null ? '—' : row.score.total }}
-                  </span>
+                  <div class="np2-score-bar">
+                    <div class="np2-score-track">
+                      <div v-if="row.score?.total != null" class="np2-score-fill"
+                           :style="{ width: Math.max(2, Math.min(100, row.score.total)) + '%',
+                                     background: totalColor(row.score.total) }" />
+                    </div>
+                    <span class="np2-score-total" :style="{ color: totalColor(row.score?.total) }">
+                      {{ row.score?.total == null ? '—' : row.score.total }}
+                    </span>
+                  </div>
                 </template>
               </el-table-column>
               <el-table-column label="性能" width="60" align="center">
@@ -515,6 +522,16 @@ button.np2-chip { cursor: pointer; font-family: inherit; }
 .np2-card :deep(.el-table th.el-table__cell) { letter-spacing: .02em; }
 .np2-card :deep(.el-table td.el-table__cell) { padding: 9px 0; }
 .np2-score-total { font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
+.np2-score-bar { display: flex; align-items: center; gap: 8px; }
+.np2-score-track {
+  flex: 1; height: 9px; border-radius: 6px; overflow: hidden;
+  background: var(--soft);
+}
+.np2-score-fill {
+  height: 100%; border-radius: 6px;
+  transition: width .6s cubic-bezier(.22, .8, .3, 1);
+}
+.np2-score-bar .np2-score-total { min-width: 34px; text-align: right; }
 .np2-row-main { font-weight: 600; line-height: 1.3; }
 .np2-row-sub { font-size: 11px; color: var(--muted); margin-top: 1px; }
 
