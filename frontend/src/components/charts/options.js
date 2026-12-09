@@ -64,11 +64,13 @@ function axisBase(c) {
   }
 }
 
-function shortLabel(ts) {
+function trendLabel(ts) {
+  // 走势是近7天历史快照，轴标签必须带日期，避免被误读成当日实时曲线。
   const s = String(ts ?? '')
   const [date, time] = s.split(' ')
-  if (time) return time.slice(0, 5)
-  return s.slice(5, 10) || date || '—'
+  const md = (date || '').slice(5).replace('-', '/')
+  if (time) return `${md} ${time.slice(0, 5)}`.trim()
+  return md || '—'
 }
 
 function latestScore(id, points) {
@@ -138,8 +140,8 @@ export function buildScoreTrendOption({ trend, dark = false, animate = true } = 
     },
     dataZoom: [{ type: 'inside', zoomOnMouseWheel: 'shift', moveOnMouseMove: true, moveOnMouseWheel: false }],
     xAxis: {
-      type: 'category', data: points.map(p => shortLabel(p.ts)), boundaryGap: false,
-      ...axisBase(c), axisLabel: { ...axisBase(c).axisLabel, margin: 12 }
+      type: 'category', data: points.map(p => trendLabel(p.ts)), boundaryGap: false,
+      ...axisBase(c), axisLabel: { ...axisBase(c).axisLabel, margin: 12, hideOverlap: true }
     },
     yAxis: {
       type: 'value', min: 0, max: 100, interval: 20,
@@ -166,91 +168,203 @@ export function buildScoreTrendOption({ trend, dark = false, animate = true } = 
     }))
   }
 }
-/* ---------------------------------------------------------------- 维度对比（性能 / 下载 / 稳定） */
-const DIM_META = {
-  performance: { label: '节点性能', weight: 70 },
-  download: { label: '下载能力', weight: 10 },
-  stability: { label: '长期稳定', weight: 20 }
-}
-
-function dimDetail(row, dimension) {
-  const score = row?.score || {}
-  const dim = (v) => (v == null ? '—' : v)
-  if (dimension === 'performance') {
-    const p = score.performance_detail
-    if (!p) return '暂无检测数据'
-    return `异常率 ${dim(p.anomaly)}% · ${dim(p.records)} 次检测 · ${dim(p.nodes)} 节点`
-  }
-  if (dimension === 'download') {
-    const d = score.download_detail
-    if (!d) return '无测速数据（机场排除测速或暂无结果）'
-    const g = d.grades || {}
-    return `优${g.excellent || 0} 良${g.good || 0} 差${g.poor || 0} 劣${g.danger || 0}`
-      + ` · 失败${d.failed || 0} · 异常率 ${dim(d.anomaly)}%`
-  }
-  const s = score.stability_detail
-  if (!s) return '暂无近7天检测数据'
-  const miss = score.missing_buckets?.length ? ` · 缺时段 ${score.missing_buckets.join('/')}` : ''
-  return `近7天异常率 ${dim(s.anomaly)}% · ${dim(s.nodes)} 节点 · ${dim(s.days)} 天${miss}`
-}
-
-export function buildDimensionCompareOption({ airports = [], dimension = 'performance', dark = false, animate = true } = {}) {
-  const meta = DIM_META[dimension]
-  if (!meta) return null
-  const rows = (Array.isArray(airports) ? airports : [])
-    .filter(a => a?.score)
-    .sort((a, b) => {
-      const av = a.score?.dimensions?.[dimension]
-      const bv = b.score?.dimensions?.[dimension]
-      if (av == null && bv == null) return 0
-      if (av == null) return 1
-      if (bv == null) return -1
-      return bv - av
-    })
-  if (!rows.length) return null
+/* ---------------------------------------------------------------- 构成占比（性能 / 下载共用骨架）
+   每机场一条 100% 横向堆叠条：直接展示得高分/低分的构成原因。 */
+function mixOption({ rows, segments, dimKey, title, dark, animate, detailOf }) {
   const c = theme(dark)
-  const tierColor = (v) => (v >= 80 ? '#2f9c6a' : v >= 60 ? '#e3a51b' : '#c96a4a')
+  const scoreOf = (row) => row?.score?.dimensions?.[dimKey]
+  const ranked = [...rows].sort((a, b) => {
+    const av = scoreOf(a); const bv = scoreOf(b)
+    if (av == null && bv == null) return 0
+    if (av == null) return 1
+    if (bv == null) return -1
+    return bv - av
+  })
+  // 每行的分段百分比与原始次数
+  const table = ranked.map(row => {
+    const parts = segments.map(seg => seg.of(row))
+    const total = parts.reduce((s, p) => s + p.count, 0)
+    return { row, parts, total }
+  })
   return {
     backgroundColor: 'transparent',
     ...animation(animate, 1100),
-    grid: { left: 36, right: 14, top: 26, bottom: 30 },
+    grid: { left: 118, right: 20, top: 34, bottom: 26 },
+    tooltip: {
+      ...baseTooltip(c), trigger: 'axis',
+      axisPointer: { type: 'shadow', shadowStyle: { color: c.track } },
+      formatter: (params) => {
+        const list = Array.isArray(params) ? params : [params]
+        const entry = table.find(t => t.row.name === list[0]?.name)
+        if (!entry) return ''
+        const v = scoreOf(entry.row)
+        let html = `<div style="font-size:11px;opacity:.7;margin-bottom:6px">${escapeHtml(entry.row.name)}`
+          + ` · ${escapeHtml(title)}得分 <b>${v == null ? '无数据' : escapeHtml(v)}</b></div>`
+        if (!entry.total) {
+          return html + `<span style="opacity:.8">${escapeHtml(detailOf(entry.row) || '暂无数据')}</span>`
+        }
+        entry.parts.forEach((p, i) => {
+          if (!p.count) return
+          const pct = Math.round(p.count / entry.total * 1000) / 10
+          html += '<div style="display:flex;align-items:center;gap:8px;margin:3px 0;font-size:12px">'
+            + `<i style="width:8px;height:8px;border-radius:2px;background:${segments[i].color};display:inline-block"></i>`
+            + `<span style="flex:1">${escapeHtml(segments[i].name)}</span>`
+            + `<b>${pct}%</b><span style="opacity:.65">${p.count} 次</span></div>`
+        })
+        const extra = detailOf(entry.row)
+        if (extra) html += `<div style="margin-top:5px;font-size:11px;opacity:.7">${escapeHtml(extra)}</div>`
+        return html
+      }
+    },
+    legend: {
+      top: 2, right: 2, left: 60, type: 'scroll', itemWidth: 9, itemHeight: 9, itemGap: 10, icon: 'circle',
+      textStyle: { color: c.legend, fontSize: 10.5 },
+      pageIconColor: '#e3a51b', pageIconInactiveColor: c.axis,
+      pageTextStyle: { color: c.axis, fontSize: 10 }
+    },
+    xAxis: {
+      type: 'value', min: 0, max: 100, interval: 25,
+      ...axisBase(c), axisLine: { show: false },
+      axisLabel: { ...axisBase(c).axisLabel, formatter: '{value}%' },
+      splitLine: { lineStyle: { color: c.split, type: 'dashed' } }
+    },
+    yAxis: {
+      type: 'category', data: ranked.map(a => a.name), inverse: true,
+      ...axisBase(c),
+      axisLabel: {
+        ...axisBase(c).axisLabel, width: 108, overflow: 'truncate',
+        formatter: (name) => {
+          const v = scoreOf(ranked.find(a => a.name === name))
+          return v == null ? `${name} · —` : `${name} · ${v}分`
+        }
+      }
+    },
+    series: segments.map((seg, si) => ({
+      name: seg.name, type: 'bar', stack: 'mix', barWidth: 13,
+      data: table.map(t => (t.total
+        ? Math.round(t.parts[si].count / t.total * 1000) / 10 : 0)),
+      itemStyle: { color: seg.color, borderColor: c.border, borderWidth: 1 },
+      emphasis: { focus: 'series' },
+      animationDelay: (i) => si * 60 + i * 60
+    }))
+  }
+}
+
+/* ---------------------------------------------------------------- 性能对比：延迟分档 + 异常构成 */
+export function buildPerformanceMixOption({ airports = [], dark = false, animate = true } = {}) {
+  const rows = (Array.isArray(airports) ? airports : []).filter(a => a?.score)
+  if (!rows.length) return null
+  const tiersOf = (row) => row?.score?.performance_detail || {}
+  const segments = [
+    { name: '≤100ms', color: '#2f9c6a', of: r => ({ count: tiersOf(r).tiers?.le100 || 0 }) },
+    { name: '100–250ms', color: '#6f9c94', of: r => ({ count: tiersOf(r).tiers?.le250 || 0 }) },
+    { name: '250–500ms', color: '#e3a51b', of: r => ({ count: tiersOf(r).tiers?.le500 || 0 }) },
+    { name: '500–1000ms', color: '#d9822b', of: r => ({ count: tiersOf(r).tiers?.le1000 || 0 }) },
+    { name: '>1000ms', color: '#c96a4a', of: r => ({ count: tiersOf(r).tiers?.gt1000 || 0 }) },
+    { name: '超时/失败', color: dark ? '#4a5f5b' : '#8a9a9a', of: r => ({ count: tiersOf(r).fails || 0 }) }
+  ]
+  return mixOption({
+    rows, segments, dimKey: 'performance', title: '节点性能', dark, animate,
+    detailOf: (r) => {
+      const p = r?.score?.performance_detail
+      if (!p) return '暂无检测数据'
+      return `异常率 ${p.anomaly}% · 共 ${p.records} 次检测 · ${p.nodes} 节点 · 近7天`
+    }
+  })
+}
+
+/* ---------------------------------------------------------------- 下载对比：速度等级 + 失败构成 */
+export function buildDownloadMixOption({ airports = [], dark = false, animate = true } = {}) {
+  const rows = (Array.isArray(airports) ? airports : []).filter(a => a?.score)
+  if (!rows.length) return null
+  const dlOf = (row) => row?.score?.download_detail || {}
+  const segments = [
+    { name: '优', color: '#2f9c6a', of: r => ({ count: dlOf(r).grades?.excellent || 0 }) },
+    { name: '良', color: '#6f9c94', of: r => ({ count: dlOf(r).grades?.good || 0 }) },
+    { name: '差', color: '#e3a51b', of: r => ({ count: dlOf(r).grades?.poor || 0 }) },
+    { name: '劣', color: '#c96a4a', of: r => ({ count: dlOf(r).grades?.danger || 0 }) },
+    { name: '测速失败', color: dark ? '#4a5f5b' : '#8a9a9a', of: r => ({ count: dlOf(r).failed || 0 }) }
+  ]
+  return mixOption({
+    rows, segments, dimKey: 'download', title: '下载能力', dark, animate,
+    detailOf: (r) => {
+      const d = r?.score?.download_detail
+      if (!d) return '无测速数据（机场排除测速或暂无结果）'
+      return `异常率 ${d.anomaly}% · ${d.nodes} 节点各取近7天最近一次测速`
+    }
+  })
+}
+
+/* ---------------------------------------------------------------- 稳定性对比：分时段异常率 */
+export function buildStabilityBucketsOption({ airports = [], dark = false, animate = true } = {}) {
+  const rows = (Array.isArray(airports) ? airports : [])
+    .filter(a => a?.score?.stability_detail)
+    .sort((a, b) => (a.score.stability_detail.anomaly ?? 0) - (b.score.stability_detail.anomaly ?? 0))
+  if (!rows.length) return null
+  const c = theme(dark)
+  const buckets = [
+    { name: '晚高峰 60%', key: 'peak', color: '#c96a4a' },
+    { name: '白天 30%', key: 'day', color: '#e3a51b' },
+    { name: '凌晨至早上 10%', key: 'night', color: '#7fa8c9' },
+    { name: '整体', key: null, color: dark ? '#6f9c94' : '#2f4a47' }
+  ]
+  const valueOf = (row, key) => {
+    const s = row.score.stability_detail
+    if (key == null) return s.anomaly ?? null
+    return s.buckets?.[key]?.anomaly ?? null
+  }
+  return {
+    backgroundColor: 'transparent',
+    ...animation(animate, 1100),
+    grid: { left: 36, right: 14, top: 34, bottom: 30 },
     tooltip: {
       ...baseTooltip(c), trigger: 'axis',
       axisPointer: { type: 'shadow', shadowStyle: { color: c.track } },
       formatter: (params) => {
         const list = Array.isArray(params) ? params : [params]
         const row = rows.find(a => a.name === list[0]?.name)
-        const v = row?.score?.dimensions?.[dimension]
-        return `<b>${escapeHtml(list[0]?.name)}</b><br/>`
-          + `${escapeHtml(meta.label)}得分 <b>${v == null ? '无数据' : escapeHtml(v)}</b>`
-          + `<span style="opacity:.65"> · 权重 ${meta.weight}%</span><br/>`
-          + `<span style="opacity:.8">${escapeHtml(dimDetail(row, dimension))}</span>`
+        if (!row) return ''
+        const s = row.score.stability_detail
+        let html = `<div style="font-size:11px;opacity:.7;margin-bottom:6px">${escapeHtml(row.name)}`
+          + ` · 稳定得分 <b>${escapeHtml(row.score?.dimensions?.stability ?? '—')}</b></div>`
+        buckets.forEach((b) => {
+          const v = valueOf(row, b.key)
+          const cell = b.key == null ? s : s.buckets?.[b.key]
+          html += '<div style="display:flex;align-items:center;gap:8px;margin:3px 0;font-size:12px">'
+            + `<i style="width:8px;height:8px;border-radius:2px;background:${b.color};display:inline-block"></i>`
+            + `<span style="flex:1">${escapeHtml(b.name)}</span>`
+            + (v == null
+              ? '<span style="opacity:.65">数据不足</span>'
+              : `<b>${v}%</b><span style="opacity:.65">${cell.fails}/${cell.records} 次</span>`)
+            + '</div>'
+        })
+        const miss = row.score.missing_buckets?.length
+          ? ` · 缺时段 ${row.score.missing_buckets.join('/')}` : ''
+        html += `<div style="margin-top:5px;font-size:11px;opacity:.7">${s.nodes} 节点 · ${s.days} 天${escapeHtml(miss)} · 异常率越低越稳</div>`
+        return html
       }
+    },
+    legend: {
+      top: 2, right: 2, left: 60, type: 'scroll', itemWidth: 9, itemHeight: 9, itemGap: 10, icon: 'circle',
+      textStyle: { color: c.legend, fontSize: 10.5 },
+      pageIconColor: '#e3a51b', pageIconInactiveColor: c.axis,
+      pageTextStyle: { color: c.axis, fontSize: 10 }
     },
     xAxis: {
       type: 'category', data: rows.map(a => a.name),
       ...axisBase(c), axisLabel: { ...axisBase(c).axisLabel, margin: 11, interval: 0, hideOverlap: true }
     },
     yAxis: {
-      type: 'value', min: 0, max: 100, interval: 20,
+      type: 'value', min: 0, max: 100, interval: 25,
       ...axisBase(c), axisLine: { show: false },
+      axisLabel: { ...axisBase(c).axisLabel, formatter: '{value}%' },
       splitLine: { lineStyle: { color: c.split, type: 'dashed' } }
     },
-    series: [{
-      name: meta.label, type: 'bar', barMaxWidth: 26,
-      data: rows.map(a => {
-        const v = a.score?.dimensions?.[dimension]
-        return v == null
-          ? { value: null }
-          : { value: v, itemStyle: { color: verticalGradient(tierColor(v), 1, 0.72) } }
-      }),
-      showBackground: true, backgroundStyle: { color: c.track, borderRadius: [7, 7, 7, 7] },
-      itemStyle: { borderRadius: [7, 7, 7, 7] },
-      label: {
-        show: true, position: 'top', fontSize: 10.5, fontWeight: 700,
-        color: c.legend, formatter: (p) => (p.value == null ? '—' : String(p.value))
-      },
-      animationDelay: (i) => i * 90
-    }]
+    series: buckets.map((b, si) => ({
+      name: b.name, type: 'bar', barMaxWidth: 12, barGap: '25%',
+      data: rows.map(a => valueOf(a, b.key)),
+      itemStyle: { color: b.color, borderRadius: [4, 4, 0, 0] },
+      animationDelay: (i) => si * 70 + i * 50
+    }))
   }
 }

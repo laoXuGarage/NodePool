@@ -191,15 +191,24 @@ def _stability_detail(raw: dict, days: set) -> dict | None:
         return None
     records = fails = 0
     nodes = set()
-    for per_bucket in raw.values():
+    buckets: dict = {}
+    for bucket, per_bucket in raw.items():
+        b_records = b_fails = 0
         for nid, per_day in per_bucket.items():
             nodes.add(nid)
             for f, t in per_day.values():
                 fails += f
                 records += t
+                b_fails += f
+                b_records += t
+        buckets[bucket] = {
+            "records": b_records, "fails": b_fails,
+            "anomaly": round(b_fails / b_records * 100, 1) if b_records else 0.0,
+        }
     return {"records": records, "fails": fails, "nodes": len(nodes),
             "days": len(days),
-            "anomaly": round(fails / records * 100, 1) if records else 0.0}
+            "anomaly": round(fails / records * 100, 1) if records else 0.0,
+            "buckets": buckets}
 
 
 def _download_detail(grades: Counter) -> dict | None:

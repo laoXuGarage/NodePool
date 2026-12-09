@@ -8,7 +8,9 @@ import { isDark } from '../theme'
 import { isNarrow } from '../device'
 import {
   buildScoreTrendOption,
-  buildDimensionCompareOption
+  buildPerformanceMixOption,
+  buildDownloadMixOption,
+  buildStabilityBucketsOption
 } from '../components/charts/options'
 
 /* ---------------------------------------------------------------- 数据状态与请求
@@ -78,14 +80,14 @@ const themeKey = computed(() => (isDark.value ? 1 : 0))
 const scoreTrendOption = computed(() => buildScoreTrendOption({
   trend: trend.value, ...chartFlags.value
 }))
-const performanceOption = computed(() => buildDimensionCompareOption({
-  airports: data.value?.airports || [], dimension: 'performance', ...chartFlags.value
+const performanceOption = computed(() => buildPerformanceMixOption({
+  airports: data.value?.airports || [], ...chartFlags.value
 }))
-const downloadOption = computed(() => buildDimensionCompareOption({
-  airports: data.value?.airports || [], dimension: 'download', ...chartFlags.value
+const downloadOption = computed(() => buildDownloadMixOption({
+  airports: data.value?.airports || [], ...chartFlags.value
 }))
-const stabilityOption = computed(() => buildDimensionCompareOption({
-  airports: data.value?.airports || [], dimension: 'stability', ...chartFlags.value
+const stabilityOption = computed(() => buildStabilityBucketsOption({
+  airports: data.value?.airports || [], ...chartFlags.value
 }))
 
 /* ---------------------------------------------------------------- 请求与业务动作（原样保留） */
@@ -252,7 +254,7 @@ onUnmounted(() => {
         <div class="np2-col">
           <section class="np2-card np2-rise" style="animation-delay:.34s">
             <div class="np2-card-head">
-              <div><h2>评分走势</h2><p>score_trend · 平滑曲线 / 渐变面积 / 十字准星</p></div>
+              <div><h2>评分走势</h2><p>近7天评分历史 · 每轮检测后快照 · 非当日实时曲线</p></div>
               <span class="np2-badge gold">ECharts · line</span>
             </div>
             <NpChart v-if="scoreTrendOption" :option="scoreTrendOption" :replay-key="replayKey" :theme-key="themeKey"
@@ -323,7 +325,7 @@ onUnmounted(() => {
 
           <section class="np2-card np2-rise" style="animation-delay:.5s">
             <div class="np2-card-head">
-              <div><h2>稳定性对比</h2><p>近7天异常率评分 · 全部节点 · 权重 20%</p></div>
+              <div><h2>稳定性对比</h2><p>近7天分时段异常率 · 越低越稳 · 悬停看失败/总次数</p></div>
               <span class="np2-badge">ECharts · bar</span>
             </div>
             <NpChart v-if="stabilityOption" :option="stabilityOption" :replay-key="replayKey" :theme-key="themeKey"
@@ -366,7 +368,7 @@ onUnmounted(() => {
 
           <section class="np2-card np2-rise" style="animation-delay:.46s">
             <div class="np2-card-head">
-              <div><h2>性能对比</h2><p>延迟分档 × 异常率 · 权重 70% · 悬停看检测明细</p></div>
+              <div><h2>性能对比</h2><p>延迟分档 + 超时失败占比 · 名称旁为该维度得分</p></div>
               <span class="np2-badge">bar</span>
             </div>
             <NpChart v-if="performanceOption" :option="performanceOption" :replay-key="replayKey" :theme-key="themeKey"
@@ -376,7 +378,7 @@ onUnmounted(() => {
 
           <section class="np2-card np2-rise" style="animation-delay:.54s">
             <div class="np2-card-head">
-              <div><h2>下载对比</h2><p>速度等级 × 测速异常率 · 权重 10% · 排除机场不计</p></div>
+              <div><h2>下载对比</h2><p>优/良/差/劣 + 测速失败占比 · 排除机场不计</p></div>
               <span class="np2-badge gold">bar</span>
             </div>
             <NpChart v-if="downloadOption" :option="downloadOption" :replay-key="replayKey" :theme-key="themeKey"

@@ -187,3 +187,15 @@ def test_score_history_migration_preserves_totals():
     row = db.row("SELECT total, download, stability FROM score_history WHERE airport_id=999")
     assert row["total"] == 66.5 and row["download"] == 50 and row["stability"] == 65
     db.init_db()  # idempotent after migration
+
+def test_stability_detail_buckets_breakdown():
+    _seed()
+    entries = score_aggregate.compute_airport_scores()
+    a = next(e for e in entries if e["name"] == "机场A")
+    s = a["score"]["stability_detail"]
+    # 种子数据全部落在晚高峰：peak 有明细，day/night 缺失（不虚构数据）。
+    assert set(s["buckets"]) == {"peak"}
+    peak = s["buckets"]["peak"]
+    assert peak["records"] == s["records"] == 10
+    assert peak["fails"] == s["fails"] == 2
+    assert peak["anomaly"] == s["anomaly"] == 20.0
