@@ -174,7 +174,6 @@ onUnmounted(() => {
     <Teleport to="#np-topbar-tools">
       <div class="np2-tools np2-tools-in-topbar">
         <span class="np2-chip"><i class="np2-live" />实时</span>
-        <span class="np2-chip"><b>ECharts</b> 渲染</span>
         <button type="button" class="np2-chip solid" @click="replay">重播动效</button>
       </div>
     </Teleport>
@@ -210,7 +209,7 @@ onUnmounted(() => {
         <article class="np2-card np2-kpi gold np2-rise" style="animation-delay:.06s">
           <div class="np2-kpi-label">节点总数</div>
           <div class="np2-kpi-value"><NpCountUp :value="data?.nodes_total ?? 0" /></div>
-          <div class="np2-kpi-hint">nodes_total · 启用机场下的全部节点</div>
+          <div class="np2-kpi-hint">启用机场下的全部节点</div>
           <span class="np2-kpi-trend">全部在册</span>
           <div class="np2-kpi-ico" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -223,7 +222,7 @@ onUnmounted(() => {
         <article class="np2-card np2-kpi ink np2-rise" style="animation-delay:.14s">
           <div class="np2-kpi-label">已入选订阅</div>
           <div class="np2-kpi-value"><NpCountUp :value="data?.nodes_qualified ?? 0" /></div>
-          <div class="np2-kpi-hint">nodes_qualified · 可对外下发</div>
+          <div class="np2-kpi-hint">可对外下发</div>
           <span class="np2-kpi-trend">当前缓存池</span>
           <div class="np2-kpi-ico" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 6 9 17l-5-5" /></svg>
@@ -232,7 +231,7 @@ onUnmounted(() => {
         <article class="np2-card np2-kpi plain np2-rise" style="animation-delay:.22s">
           <div class="np2-kpi-label">有业务标签</div>
           <div class="np2-kpi-value"><NpCountUp :value="data?.nodes_available ?? 0" /></div>
-          <div class="np2-kpi-hint">nodes_available · 至少一个业务通过</div>
+          <div class="np2-kpi-hint">至少一个业务通过</div>
           <span class="np2-kpi-trend muted">检测通过</span>
           <div class="np2-kpi-ico" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10" /></svg>
@@ -241,7 +240,7 @@ onUnmounted(() => {
         <article class="np2-card np2-kpi plain np2-rise" style="animation-delay:.3s">
           <div class="np2-kpi-label">未通过</div>
           <div class="np2-kpi-value"><NpCountUp :value="data?.nodes_unavailable ?? 0" /></div>
-          <div class="np2-kpi-hint">nodes_unavailable · 未进入缓存池</div>
+          <div class="np2-kpi-hint">未进入缓存池</div>
           <span class="np2-kpi-trend muted">待下轮检测</span>
           <div class="np2-kpi-ico" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16.5v.5" /></svg>
@@ -255,7 +254,7 @@ onUnmounted(() => {
           <section class="np2-card np2-rise" style="animation-delay:.34s">
             <div class="np2-card-head">
               <div><h2>评分走势</h2><p>近7天评分历史 · 每轮检测后快照 · 非当日实时曲线</p></div>
-              <span class="np2-badge gold">ECharts · line</span>
+              <span class="np2-badge gold">近7天</span>
             </div>
             <NpChart v-if="scoreTrendOption" :option="scoreTrendOption" :replay-key="replayKey" :theme-key="themeKey"
                      height="262px" aria-label="机场评分走势折线图" />
@@ -358,8 +357,8 @@ onUnmounted(() => {
 
           <section class="np2-card np2-rise" style="animation-delay:.46s">
             <div class="np2-card-head">
-              <div><h2>稳定性对比</h2><p>近7天分时段异常率 · 越低越稳 · 悬停看失败/总次数</p></div>
-              <span class="np2-badge">ECharts · bar</span>
+              <div><h2>稳定性对比</h2><p>近7天分时段稳定率 · 越高越稳 · 悬停看失败/总次数</p></div>
+              <span class="np2-badge">分时段</span>
             </div>
             <NpChart v-if="stabilityOption" :option="stabilityOption" :replay-key="replayKey" :theme-key="themeKey"
                      height="260px" aria-label="机场长期稳定性对比柱状图" />
@@ -374,7 +373,7 @@ onUnmounted(() => {
         <section class="np2-card np2-rise" style="animation-delay:.5s">
           <div class="np2-card-head">
             <div><h2>性能对比</h2><p>延迟分档 + 超时失败占比 · 名称旁为该维度得分</p></div>
-            <span class="np2-badge">bar</span>
+            <span class="np2-badge">构成占比</span>
           </div>
           <NpChart v-if="performanceOption" :option="performanceOption" :replay-key="replayKey" :theme-key="themeKey"
                    height="240px" aria-label="机场节点性能构成占比图" />
@@ -384,7 +383,7 @@ onUnmounted(() => {
         <section class="np2-card np2-rise" style="animation-delay:.56s">
           <div class="np2-card-head">
             <div><h2>下载对比</h2><p>优/良/差/劣 + 测速失败占比 · 排除机场不计</p></div>
-            <span class="np2-badge gold">bar</span>
+            <span class="np2-badge gold">构成占比</span>
           </div>
           <NpChart v-if="downloadOption" :option="downloadOption" :replay-key="replayKey" :theme-key="themeKey"
                    height="240px" aria-label="机场下载能力构成占比图" />
@@ -393,12 +392,11 @@ onUnmounted(() => {
       </div>
 
       <footer class="np2-foot np2-rise" style="animation-delay:.7s">
-        <b>数据来源</b>
-        <span class="np2-tag">/api/dashboard</span>
-        <span class="np2-tag">score_trend</span>
-        <span class="np2-tag">groups</span>
-        <span class="np2-tag">airports[].score</span>
-        <span class="np2-foot-end">全部为现有字段 · 零新增接口 ✓</span>
+        <b>数据说明</b>
+        <span class="np2-tag">每 8 秒自动刷新</span>
+        <span class="np2-tag">评分基于近7天检测与测速</span>
+        <span class="np2-tag">时段权重：晚高峰 60% · 白天 30% · 凌晨至早上 10%</span>
+        <span class="np2-foot-end">超时与失败均计入异常，缺失数据不计为成功</span>
       </footer>
     </template>
   </div>

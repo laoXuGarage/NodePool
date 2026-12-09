@@ -310,8 +310,9 @@ export function buildStabilityBucketsOption({ airports = [], dark = false, anima
   ]
   const valueOf = (row, key) => {
     const s = row.score.stability_detail
-    if (key == null) return s.anomaly ?? null
-    return s.buckets?.[key]?.anomaly ?? null
+    const anomaly = key == null ? s.anomaly : s.buckets?.[key]?.anomaly
+    // 展示稳定率（100 - 异常率）：越稳柱越高，与得分方向一致。
+    return anomaly == null ? null : Math.round((100 - anomaly) * 10) / 10
   }
   return {
     backgroundColor: 'transparent',
@@ -340,7 +341,7 @@ export function buildStabilityBucketsOption({ airports = [], dark = false, anima
         })
         const miss = row.score.missing_buckets?.length
           ? ` · 缺时段 ${row.score.missing_buckets.join('/')}` : ''
-        html += `<div style="margin-top:5px;font-size:11px;opacity:.7">${s.nodes} 节点 · ${s.days} 天${escapeHtml(miss)} · 异常率越低越稳</div>`
+        html += `<div style="margin-top:5px;font-size:11px;opacity:.7">${s.nodes} 节点 · ${s.days} 天${escapeHtml(miss)} · 稳定率越高越稳</div>`
         return html
       }
     },
