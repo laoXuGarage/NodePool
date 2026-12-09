@@ -322,16 +322,6 @@ onUnmounted(() => {
             </el-table>
             <div v-else class="np2-empty">暂无机场评分数据</div>
           </section>
-
-          <section class="np2-card np2-rise" style="animation-delay:.5s">
-            <div class="np2-card-head">
-              <div><h2>稳定性对比</h2><p>近7天分时段异常率 · 越低越稳 · 悬停看失败/总次数</p></div>
-              <span class="np2-badge">ECharts · bar</span>
-            </div>
-            <NpChart v-if="stabilityOption" :option="stabilityOption" :replay-key="replayKey" :theme-key="themeKey"
-                     height="224px" aria-label="机场长期稳定性对比柱状图" />
-            <div v-else class="np2-empty">暂无评分数据，完成一轮检测后生成</div>
-          </section>
         </div>
 
         <!-- 右列 -->
@@ -368,25 +358,38 @@ onUnmounted(() => {
 
           <section class="np2-card np2-rise" style="animation-delay:.46s">
             <div class="np2-card-head">
-              <div><h2>性能对比</h2><p>延迟分档 + 超时失败占比 · 名称旁为该维度得分</p></div>
-              <span class="np2-badge">bar</span>
+              <div><h2>稳定性对比</h2><p>近7天分时段异常率 · 越低越稳 · 悬停看失败/总次数</p></div>
+              <span class="np2-badge">ECharts · bar</span>
             </div>
-            <NpChart v-if="performanceOption" :option="performanceOption" :replay-key="replayKey" :theme-key="themeKey"
-                     height="224px" aria-label="机场节点性能对比柱状图" />
-            <div v-else class="np2-empty">暂无机场评分数据</div>
-          </section>
-
-          <section class="np2-card np2-rise" style="animation-delay:.54s">
-            <div class="np2-card-head">
-              <div><h2>下载对比</h2><p>优/良/差/劣 + 测速失败占比 · 排除机场不计</p></div>
-              <span class="np2-badge gold">bar</span>
-            </div>
-            <NpChart v-if="downloadOption" :option="downloadOption" :replay-key="replayKey" :theme-key="themeKey"
-                     height="200px" aria-label="机场下载能力对比柱状图" />
-            <div v-else class="np2-empty">暂无评分数据</div>
+            <NpChart v-if="stabilityOption" :option="stabilityOption" :replay-key="replayKey" :theme-key="themeKey"
+                     height="260px" aria-label="机场长期稳定性对比柱状图" />
+            <div v-else class="np2-empty">暂无评分数据，完成一轮检测后生成</div>
           </section>
 
         </div>
+      </div>
+
+      <!-- 通栏：两张构成占比图各占半宽，横向堆叠条与图例需要宽度 -->
+      <div class="np2-mixrow">
+        <section class="np2-card np2-rise" style="animation-delay:.5s">
+          <div class="np2-card-head">
+            <div><h2>性能对比</h2><p>延迟分档 + 超时失败占比 · 名称旁为该维度得分</p></div>
+            <span class="np2-badge">bar</span>
+          </div>
+          <NpChart v-if="performanceOption" :option="performanceOption" :replay-key="replayKey" :theme-key="themeKey"
+                   height="240px" aria-label="机场节点性能构成占比图" />
+          <div v-else class="np2-empty">暂无机场评分数据</div>
+        </section>
+
+        <section class="np2-card np2-rise" style="animation-delay:.56s">
+          <div class="np2-card-head">
+            <div><h2>下载对比</h2><p>优/良/差/劣 + 测速失败占比 · 排除机场不计</p></div>
+            <span class="np2-badge gold">bar</span>
+          </div>
+          <NpChart v-if="downloadOption" :option="downloadOption" :replay-key="replayKey" :theme-key="themeKey"
+                   height="240px" aria-label="机场下载能力构成占比图" />
+          <div v-else class="np2-empty">暂无评分数据</div>
+        </section>
       </div>
 
       <footer class="np2-foot np2-rise" style="animation-delay:.7s">
@@ -509,6 +512,7 @@ button.np2-chip { cursor: pointer; font-family: inherit; }
 /* 布局 */
 .np2-grid { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 .np2-col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.np2-mixrow { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; margin-top: 18px; align-items: start; }
 
 /* 检测卡 */
 .np2-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
@@ -557,7 +561,7 @@ button.np2-chip { cursor: pointer; font-family: inherit; }
 .np2-foot-end { margin-left: auto; }
 
 @media (max-width: 1240px) { .np2-kpis { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 1080px) { .np2-grid, .np2-sk-grid { grid-template-columns: 1fr; } .np2-foot-end { margin-left: 0; } }
+@media (max-width: 1080px) { .np2-grid, .np2-sk-grid, .np2-mixrow { grid-template-columns: 1fr; } .np2-foot-end { margin-left: 0; } }
 @media (max-width: 768px) {
   .np2-page { padding: 4px 0; }
   .np2-kpis, .np2-sk-row { grid-template-columns: repeat(2, 1fr); gap: 12px; }
