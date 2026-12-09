@@ -412,7 +412,7 @@ class SpeedQueue:
                         ttl = speedtest._settings()["ttl_days"]
                         db.append_log("INFO", "测速",
                                       f"{len(expired)} 个节点的测速结果已超过 {ttl} 天有效期，"
-                                      "显示待测速（不判故障、不自动补测）")
+                                      "本轮定时测速将自动补测；有效期内的节点不重复测速")
                     db.set_setting("speed_expiry_log_date", today)
                 if db.get("speed_enabled", "1") != "1":
                     continue
@@ -433,9 +433,11 @@ class SpeedQueue:
                             continue
                     except ValueError:
                         pass
-                node_ids = speedtest.eligible_node_ids()
+                # 只补测没有有效结果或结果已过有效期的节点；
+                # 结果仍在有效期内的节点不在定时轮中重复测速。
+                node_ids = speedtest.eligible_node_ids(new_only=True)
                 if not node_ids:
-                    db.append_log("INFO", "测速", "定时计划没有可测节点")
+                    db.append_log("INFO", "测速", "定时计划没有需要测速的节点（结果均在有效期内）")
                     db.set_setting("speed_schedule_last_date", window_date)
                     continue
                 left = max(time.time(), current.timestamp())
@@ -445,7 +447,7 @@ class SpeedQueue:
                 result = self.enqueue_many(node_ids, "schedule", spread=(left, right))
                 db.set_setting("speed_schedule_last_date", window_date)
                 db.append_log("INFO", "测速",
-                              f"定时计划已创建：{len(node_ids)} 个节点，"
+                              f"定时计划已创建：{len(node_ids)} 个待测节点（无结果/已过期），"
                               f"{start.strftime('%H:%M')}—{end.strftime('%H:%M')} "
                               f"随机分散，新建 {result['created']}，跳过 {result['duplicate']}")
             except asyncio.CancelledError:

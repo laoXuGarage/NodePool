@@ -386,6 +386,9 @@ onUnmounted(() => {
                                :step="1" class="speed-num" />
             </el-form-item>
             <div class="speed-cap-note">
+              执行频率：每隔 N 天在测速窗口内跑一轮定时测速；有效期：已有测速结果的保鲜天数，期内不重复测速，到期后由定时轮自动补测。手动「全部重新测速」会强制刷新所有节点。
+            </div>
+            <div class="speed-cap-note">
               流量上限：完整测完的地址才计入额度，失败或未跑完不占额度。限速填 0 表示不限制测速速率。
             </div>
             <el-form-item label="开始时间">
