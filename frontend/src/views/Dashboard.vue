@@ -38,23 +38,26 @@ function suggestionMeta(key) { return SUGGESTION_META[key] || { label: key || '�
 function statusTip(score) {
   if (!score) return ''
   if (score.data_status !== 'sufficient') return '历史数据不足，分数仅供参考，不给出可靠续订结论'
-  if (!score.core_reliable) return '核心指标（业务/下发）数据缺失，结论仅供参考'
+  if (!score.core_reliable) return '节点性能数据缺失，结论仅供参考'
+  if (score.missing_buckets?.length) return '稳定性缺少部分时段数据，结论仅供参考'
   return ''
+}
+function performanceTip(score) {
+  const p = score?.performance_detail
+  if (!p) return ''
+  return `异常率 ${p.anomaly}% · ${p.records} 次检测 · ${p.nodes} 节点`
 }
 function downloadTip(score) {
   const d = score?.download_detail
   if (!d) return ''
-  return `测速质量 ${d.quality} · 速度表现 ${d.speed}`
+  const g = d.grades || {}
+  return `优${g.excellent || 0} 良${g.good || 0} 差${g.poor || 0} 劣${g.danger || 0} · 失败${d.failed || 0} · 异常率 ${d.anomaly}%`
 }
 function stabilityTip(score) {
   const s = score?.stability_detail
   if (!s) return ''
-  const parts = []
-  const name = { qualified: '下发', availability: '业务', download: '下载' }
-  for (const k of ['qualified', 'availability', 'download']) {
-    if (s[k]) parts.push(`${name[k]} 均值${s[k].mean} 波动${s[k].std}（${s[k].n}天）`)
-  }
-  return parts.join(' · ')
+  const miss = score.missing_buckets?.length ? ` · 缺时段${score.missing_buckets.join('/')}` : ''
+  return `近7天异常率 ${s.anomaly}% · ${s.nodes} 节点 · ${s.days} 天${miss}`
 }
 const SPEED_STATUS_META = {
   normal: '正常测速', excluded: '人工排除', pending: '待测速',
@@ -270,7 +273,7 @@ onUnmounted(() => {
             <div class="np2-card-head">
               <div>
                 <h2>机场评分</h2>
-                <p>业务可用 20% · 下发合格 50% · 下载能力 10% · 长期稳定 20%</p>
+                <p>节点性能 70% · 下载能力 10% · 长期稳定 20%</p>
               </div>
               <el-button size="small" plain @click="rebuild">按当前结果重新生成订阅</el-button>
             </div>
@@ -291,11 +294,10 @@ onUnmounted(() => {
                   </span>
                 </template>
               </el-table-column>
-              <el-table-column label="业务" width="60" align="center">
-                <template #default="{ row }">{{ dimText(row.score?.dimensions?.availability) }}</template>
-              </el-table-column>
-              <el-table-column label="下发" width="60" align="center">
-                <template #default="{ row }">{{ dimText(row.score?.dimensions?.qualified) }}</template>
+              <el-table-column label="性能" width="60" align="center">
+                <template #default="{ row }">
+                  <span :title="performanceTip(row.score)">{{ dimText(row.score?.dimensions?.performance) }}</span>
+                </template>
               </el-table-column>
               <el-table-column label="下载" width="60" align="center">
                 <template #default="{ row }">

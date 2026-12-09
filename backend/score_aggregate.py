@@ -4,6 +4,10 @@ This layer reads across the detect / publish / speed chains and feeds the pure
 scoring function in ``services.airport_score``. It is not one of the four
 service chains: it exists to share the same aggregation between the dashboard
 route and the post-detect snapshot hook.
+
+Only score-enabled business tags feed the score; a tag may stay detection-only
+(e.g. ChatGPT compatibility) without touching any dimension. Detection and
+publishing themselves are untouched by the score switches.
 """
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
@@ -40,112 +44,173 @@ def _cutoff() -> str:
 _COMPLETE_BATCH = ("b.status = 'complete' AND b.target_count > 0 "
                    "AND b.processed_count >= b.target_count")
 
-
-def _ratio_buckets(raw: dict | None) -> dict | None:
-    """{bucket: [passed, checked]} -> {bucket: 0-100 ratio}."""
-    if not raw:
-        return None
-    out = {}
-    for bucket, (passed, checked) in raw.items():
-        if checked:
-            out[bucket] = round(passed / checked * 100, 1)
-    return out or None
+# Speed-run failures attributable to the node itself. source_unavailable /
+# engine_error are infrastructure failures, never node anomalies; they are
+# skipped so an older usable run of the same node still counts.
+_NODE_FAILED = ("node_error", "failed")
+_USABLE_RUN = ("ok", "partial") + _NODE_FAILED
 
 
-def _daily_ratios(raw: dict | None) -> list[float]:
-    """{day: [passed, checked]} -> [daily 0-100 ratios]."""
-    if not raw:
-        return []
-    return [round(passed / checked * 100, 1)
-            for passed, checked in raw.values() if checked]
-
-
-def _aggregate_availability(node_airport: dict) -> tuple[dict, dict]:
-    """Business availability: time buckets and daily series over complete batches."""
-    buckets: dict[int, dict] = defaultdict(lambda: defaultdict(lambda: [0, 0]))
-    daily: dict[int, dict] = defaultdict(lambda: defaultdict(lambda: [0, 0]))
+def _score_group_weights() -> dict[int, float]:
+    """gid -> internal performance weight, score-enabled tags only."""
     rows = db.rows(
-        f"""SELECT n.airport_id AS aid, r.ok, r.ts
+        "SELECT id, ident FROM test_groups WHERE enabled=1 AND score_enabled=1 "
+        "ORDER BY sort_order, id")
+    weights = airport_score.address_weights([r["ident"] for r in rows])
+    return {r["id"]: weights[r["ident"]] for r in rows}
+
+
+def _detect_rows(cutoff: str, gids: dict[int, float]) -> list[dict]:
+    if not gids:
+        return []
+    rows = db.rows(
+        f"""SELECT n.airport_id AS aid, r.node_id, r.group_id, r.ok, r.latency_ms, r.ts
             FROM results r
             JOIN batches b ON b.id = r.batch_id
             JOIN nodes n ON n.id = r.node_id
-            WHERE r.ts >= ? AND {_COMPLETE_BATCH}""", (_cutoff(),))
-    for row in rows:
-        aid = row["aid"]
-        if aid is None:
-            continue
-        b = _bucket(row["ts"])
-        buckets[aid][b][1] += 1
-        if row["ok"]:
-            buckets[aid][b][0] += 1
-        d = daily[aid][_day(row["ts"])]
-        d[1] += 1
-        if row["ok"]:
-            d[0] += 1
-    return buckets, daily
+            WHERE r.ts >= ? AND {_COMPLETE_BATCH}""", (cutoff,))
+    return [r for r in rows if r["aid"] is not None and r["group_id"] in gids]
 
 
-def _aggregate_qualified() -> tuple[dict, dict]:
-    """Publish qualification: time buckets and daily series over complete batches."""
-    buckets: dict[int, dict] = defaultdict(lambda: defaultdict(lambda: [0, 0]))
-    daily: dict[int, dict] = defaultdict(lambda: defaultdict(lambda: [0, 0]))
-    rows = db.rows(
-        f"""SELECT h.airport_id AS aid, h.pool_count, h.published_count, h.ts
-            FROM share_history h
-            JOIN batches b ON b.id = h.batch_id
-            WHERE h.ts >= ? AND {_COMPLETE_BATCH}""", (_cutoff(),))
-    for row in rows:
-        aid = row["aid"]
-        if not row["pool_count"]:
-            continue
-        b = _bucket(row["ts"])
-        buckets[aid][b][1] += row["pool_count"]
-        buckets[aid][b][0] += row["published_count"]
-        d = daily[aid][_day(row["ts"])]
-        d[1] += row["pool_count"]
-        d[0] += row["published_count"]
-    return buckets, daily
+def _aggregate_performance(rows: list[dict], gids: dict[int, float]) -> tuple[dict, dict]:
+    """Per-node address-weighted quality inside each time bucket.
+
+    A node missing some addresses renormalizes over the addresses it actually
+    has; nodes remain equal-weighted inside the bucket.
+    """
+    raw: dict = defaultdict(lambda: defaultdict(lambda: defaultdict(lambda: defaultdict(list))))
+    for r in rows:
+        raw[r["aid"]][_bucket(r["ts"])][r["node_id"]][r["group_id"]].append(
+            (bool(r["ok"]), r["latency_ms"]))
+    buckets: dict = defaultdict(dict)
+    for aid, per_bucket in raw.items():
+        for bucket, nodes in per_bucket.items():
+            scores = []
+            for per_group in nodes.values():
+                weighted = [(gids[gid], airport_score.quality_score(
+                    airport_score.node_performance(recs)))
+                    for gid, recs in per_group.items()]
+                weighted = [(w, q) for w, q in weighted if q is not None]
+                if not weighted:
+                    continue
+                total_w = sum(w for w, _ in weighted)
+                scores.append(sum(w * q for w, q in weighted) / total_w)
+            buckets[aid][bucket] = scores
+    return buckets, raw
 
 
-def _aggregate_download(node_airport: dict) -> tuple[dict, dict]:
-    """Valid evening-peak speed runs: current quality/speed and daily speed series."""
+def _aggregate_stability(rows: list[dict]) -> tuple[dict, dict, dict]:
+    """7-day anomaly ratios: days equal-weighted inside a node, nodes inside a bucket."""
+    raw: dict = defaultdict(lambda: defaultdict(lambda: defaultdict(lambda: defaultdict(lambda: [0, 0]))))
+    days: dict = defaultdict(set)
+    for r in rows:
+        cell = raw[r["aid"]][_bucket(r["ts"])][r["node_id"]][_day(r["ts"])]
+        cell[1] += 1
+        if not r["ok"]:
+            cell[0] += 1
+        days[r["aid"]].add(_day(r["ts"]))
+    buckets: dict = defaultdict(dict)
+    for aid, per_bucket in raw.items():
+        for bucket, nodes in per_bucket.items():
+            rates = []
+            for per_day in nodes.values():
+                daily = [f / t for f, t in per_day.values() if t]
+                if daily:
+                    rates.append(sum(daily) / len(daily))
+            buckets[aid][bucket] = rates
+    return buckets, raw, days
+
+
+def _aggregate_download(node_airport: dict, excluded: set[int]) -> tuple[dict, dict]:
+    """Latest usable run per node within 7 days; excluded airports drop out."""
     thresholds = speedtest.grade_thresholds()
-    latest: dict[int, dict] = {}
-    daily: dict[int, list[float]] = defaultdict(list)
     rows = db.rows(
-        """SELECT node_id, status, confidence, mb_per_s, sources_ok, sources_total,
-                  finished_at, id
+        f"""SELECT id, node_id, status, mb_per_s, multi_mbps, finished_at
             FROM speed_runs
-            WHERE finished_at >= ? AND status IN ('ok','partial')
-              AND mb_per_s IS NOT NULL""", (_cutoff(),))
+            WHERE finished_at >= ? AND status IN ({','.join('?' * len(_USABLE_RUN))})
+            ORDER BY id""", (_cutoff(), *_USABLE_RUN))
+    latest: dict[int, tuple[int, dict]] = {}
     for row in rows:
         aid = node_airport.get(row["node_id"])
-        if aid is None:
+        if aid is None or aid in excluded:
             continue
-        finished = row["finished_at"] or ""
-        # Download relies on evening-peak valid data; no daytime/nighttime fiction.
-        if _bucket(finished) != "peak":
-            continue
-        speed = airport_score.speed_score_continuous(float(row["mb_per_s"]), thresholds)
-        quality = airport_score.download_quality(
-            row["sources_ok"], row["sources_total"],
-            row["confidence"] or "none", row["status"])
-        daily[aid].append(speed)
-        prev = latest.get(row["node_id"])
-        if prev is None or row["id"] > prev["id"]:
-            latest[row["node_id"]] = {"aid": aid, "quality": quality, "speed": speed}
+        latest[row["node_id"]] = (aid, row)
 
-    current: dict[int, list[dict]] = defaultdict(list)
-    for run in latest.values():
-        current[run["aid"]].append({"quality": run["quality"], "speed": run["speed"]})
-    return current, daily
+    buckets: dict = defaultdict(lambda: defaultdict(list))
+    grades: dict = defaultdict(Counter)
+    for aid, row in latest.values():
+        if row["status"] in _NODE_FAILED:
+            stat = airport_score.download_node(None, True)
+            grades[aid]["failed"] += 1
+        else:
+            mb = row["mb_per_s"]
+            if mb is None and row["multi_mbps"] is not None:
+                mb = float(row["multi_mbps"]) / 8
+            grade = speedtest.grade_for(
+                float(mb) if mb is not None else None, thresholds).get("key")
+            stat = airport_score.download_node(grade, False)
+            if stat is None:
+                continue  # no usable speed: missing, never success
+            grades[aid][grade] += 1
+        buckets[aid][_bucket(row["finished_at"])].append(
+            airport_score.quality_score(stat))
+    return buckets, grades
 
 
-def _core_days(aid: int, avail_daily: dict, qual_daily: dict) -> int:
-    """Days where both core metrics (availability and qualified) have a complete record."""
-    a = {d for d, v in avail_daily.get(aid, {}).items() if v[1]}
-    q = {d for d, v in qual_daily.get(aid, {}).items() if v[1]}
-    return len(a & q)
+def _tier(latency_ms: int) -> str:
+    for upper, key in ((100, "le100"), (250, "le250"),
+                       (500, "le500"), (1000, "le1000")):
+        if latency_ms <= upper:
+            return key
+    return "gt1000"
+
+
+def _performance_detail(raw: dict) -> dict | None:
+    if not raw:
+        return None
+    records = fails = 0
+    nodes = set()
+    tiers: Counter = Counter()
+    for per_bucket in raw.values():
+        for nid, per_group in per_bucket.items():
+            nodes.add(nid)
+            for recs in per_group.values():
+                for ok, lat in recs:
+                    records += 1
+                    if not ok:
+                        fails += 1
+                    elif lat is not None:
+                        tiers[_tier(lat)] += 1
+    return {"records": records, "fails": fails, "nodes": len(nodes),
+            "anomaly": round(fails / records * 100, 1) if records else 0.0,
+            "tiers": dict(tiers)}
+
+
+def _stability_detail(raw: dict, days: set) -> dict | None:
+    if not raw:
+        return None
+    records = fails = 0
+    nodes = set()
+    for per_bucket in raw.values():
+        for nid, per_day in per_bucket.items():
+            nodes.add(nid)
+            for f, t in per_day.values():
+                fails += f
+                records += t
+    return {"records": records, "fails": fails, "nodes": len(nodes),
+            "days": len(days),
+            "anomaly": round(fails / records * 100, 1) if records else 0.0}
+
+
+def _download_detail(grades: Counter) -> dict | None:
+    if not grades:
+        return None
+    total = sum(grades.values())
+    failed = grades.get("failed", 0)
+    return {"grades": {k: grades.get(k, 0)
+                       for k, _ in airport_score.GRADE_WEIGHTS},
+            "failed": failed, "nodes": total,
+            "anomaly": round(failed / total * 100, 1) if total else 0.0}
 
 
 def _speed_status(excluded: set[int], counters: dict[int, Counter], aid: int) -> str:
@@ -189,13 +254,16 @@ def compute_airport_scores() -> list[dict]:
         if aid is not None:
             available_by_airport[aid] += 1
 
-    avail_buckets_raw, avail_daily_raw = _aggregate_availability(node_airport)
-    qual_buckets_raw, qual_daily_raw = _aggregate_qualified()
-    download_current, download_daily = _aggregate_download(node_airport)
-
-    speeds = speedtest.speed_map()
     excluded_airports = {r["id"] for r in db.rows(
         "SELECT id, speed_excluded FROM airports") if r["speed_excluded"]}
+
+    gids = _score_group_weights()
+    rows = _detect_rows(_cutoff(), gids)
+    perf_buckets, perf_raw = _aggregate_performance(rows, gids)
+    stab_buckets, stab_raw, stab_days = _aggregate_stability(rows)
+    dl_buckets, dl_grades = _aggregate_download(node_airport, excluded_airports)
+
+    speeds = speedtest.speed_map()
     speed_status_by_airport: dict[int, Counter] = defaultdict(Counter)
     for nid, state in speeds.items():
         aid = node_airport.get(nid)
@@ -210,40 +278,24 @@ def compute_airport_scores() -> list[dict]:
         if not a["enabled"]:
             continue
         aid = a["id"]
-        pool = a["node_count"]
-        published = published_by_airport.get(aid, 0)
-
-        avail_buckets = _ratio_buckets(avail_buckets_raw.get(aid))
-        qual_buckets = _ratio_buckets(qual_buckets_raw.get(aid))
-
-        dl_runs = download_current.get(aid)
-        if dl_runs:
-            download = {
-                "quality": round(sum(r["quality"] for r in dl_runs) / len(dl_runs), 1),
-                "speed": round(sum(r["speed"] for r in dl_runs) / len(dl_runs), 1),
-            }
-        else:
-            download = None
-
-        stability = {
-            "qualified": airport_score.stability_subject(_daily_ratios(qual_daily_raw.get(aid))),
-            "availability": airport_score.stability_subject(_daily_ratios(avail_daily_raw.get(aid))),
-            "download": airport_score.stability_subject(download_daily.get(aid)),
-        }
+        days = stab_days.get(aid, set())
 
         score = airport_score.score_airport(
-            avail_buckets=avail_buckets,
-            qual_buckets=qual_buckets,
-            download=download,
-            stability=stability,
-            active_days=_core_days(aid, avail_daily_raw, qual_daily_raw),
+            perf_buckets=perf_buckets.get(aid),
+            download_buckets=dl_buckets.get(aid),
+            stability_buckets=stab_buckets.get(aid),
+            active_days=len(days),
         )
+        score["performance_detail"] = _performance_detail(perf_raw.get(aid))
+        score["download_detail"] = _download_detail(dl_grades.get(aid))
+        score["stability_detail"] = _stability_detail(stab_raw.get(aid), days)
+
         airport_list.append({
             "id": aid, "name": a["name"], "enabled": bool(a["enabled"]),
-            "pool_count": pool, "node_count": pool,
+            "pool_count": a["node_count"], "node_count": a["node_count"],
             "last_status": a["last_status"],
             "available_count": available_by_airport.get(aid, 0),
-            "published_count": published,
+            "published_count": published_by_airport.get(aid, 0),
             "speed_status": _speed_status(excluded_airports, speed_status_by_airport, aid),
             "score": score,
         })
@@ -262,11 +314,11 @@ def record_score_snapshot(batch_id: int | None = None, ts: str | None = None) ->
         dim = score["dimensions"]
         db.execute(
             """INSERT OR REPLACE INTO score_history
-               (ts, batch_id, airport_id, total, availability, qualified,
+               (ts, batch_id, airport_id, total, performance,
                 download, stability, complete)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (stamp, batch_id, entry["id"], score["total"], dim["availability"],
-             dim["qualified"], dim["download"], dim["stability"],
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (stamp, batch_id, entry["id"], score["total"], dim["performance"],
+             dim["download"], dim["stability"],
              1 if score["complete"] else 0),
         )
 

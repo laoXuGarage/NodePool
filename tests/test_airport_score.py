@@ -1,72 +1,100 @@
-"""Airport score: time buckets, continuous speed, volatility, sufficiency tiers."""
+"""Airport score: address weights, latency bands, anomaly deduction, time buckets."""
 from backend.services import airport_score as S
 
-TH = {"excellent": 5.0, "good": 2.0, "poor": 0.5}
+
+def test_address_weights_core_fixed_and_others_split():
+    w = S.address_weights(["GG", "GH", "YT", "TG"])
+    assert w == {"GG": .25, "GH": .25, "YT": .25, "TG": .25}
+    w = S.address_weights(["GG", "GH", "YT"])
+    assert w["GG"] == .25 and w["GH"] == .25 and w["YT"] == .5
+    w = S.address_weights(["GG", "GH"])
+    assert w == {"GG": .5, "GH": .5}
+    w = S.address_weights(["YT", "TG", "XX"])  # no core: whole pool split equally
+    assert all(abs(v - 1 / 3) < 1e-9 for v in w.values())
+    assert S.address_weights([]) == {}
 
 
-def test_time_weighted_full_buckets():
-    res = S.score_airport(
-        avail_buckets={"peak": 90, "day": 80, "night": 70},
-        qual_buckets={"peak": 80}, download=None, stability=None, active_days=7)
-    # 90*.6 + 80*.3 + 70*.1 = 85
-    assert res["dimensions"]["availability"] == 85.0
-    # single valid bucket renormalizes to its own score
-    assert res["dimensions"]["qualified"] == 80.0
+def test_latency_bands_cumulative():
+    assert S.latency_score(100) == 100
+    assert S.latency_score(101) == 50
+    assert S.latency_score(250) == 50
+    assert S.latency_score(251) == 30
+    assert S.latency_score(500) == 30
+    assert S.latency_score(501) == 15
+    assert S.latency_score(1000) == 15
+    assert S.latency_score(1001) == 5
+    assert S.latency_score(None) is None
 
 
-def test_missing_bucket_renormalizes_not_zero():
-    res = S.score_airport(avail_buckets={"peak": 90, "night": 70},
-                          qual_buckets=None, active_days=7)
-    # (90*.6 + 70*.1) / 0.7 = 87.1
-    assert res["dimensions"]["availability"] == 87.1
+def test_grade_scores_cumulative():
+    assert S.grade_score("excellent") == 100
+    assert S.grade_score("good") == 50
+    assert S.grade_score("poor") == 20
+    assert S.grade_score("danger") == 5
+    assert S.grade_score(None) is None
 
 
-def test_continuous_speed_no_grade_jump():
-    assert S.speed_score_continuous(0.5, TH) == 40.0
-    assert S.speed_score_continuous(2.0, TH) == 60.0
-    assert S.speed_score_continuous(5.0, TH) == 80.0
-    low = S.speed_score_continuous(1.49, TH)
-    high = S.speed_score_continuous(1.51, TH)
-    assert abs(high - low) < 1.0  # continuous across the old good/poor boundary
+def test_anomaly_deducted_once_not_in_base():
+    stat = S.node_performance([(True, 100), (True, 100), (False, None), (False, None)])
+    assert stat["base"] == 100.0          # failures never enter the base
+    assert stat["anomaly"] == 0.5
+    assert S.quality_score(stat) == 50.0  # single deduction
 
 
-def test_speed_above_excellent_scales_toward_100():
-    assert S.speed_score_continuous(10.0, TH) == 100.0
-    assert S.speed_score_continuous(None, TH) is None
+def test_all_failed_node_scores_zero():
+    stat = S.node_performance([(False, None)])
+    assert S.quality_score(stat) == 0.0
 
 
-def test_download_quality_factors():
-    assert S.download_quality(2, 2, "normal", "ok") == 100.0
-    q = S.download_quality(1, 2, "low", "partial")
-    assert q == round(100 * 0.5 * 0.6 * 0.7, 1)
+def test_download_failure_is_anomaly_not_grade():
+    ok = S.download_node("good", False)
+    bad = S.download_node(None, True)
+    assert S.quality_score(ok) == 50.0
+    assert S.quality_score(bad) == 0.0
+    assert S.download_node(None, False) is None  # missing != success
 
 
-def test_download_internal_weights():
-    res = S.score_airport(download={"quality": 100, "speed": 80}, active_days=7)
-    assert res["dimensions"]["download"] == round(0.3 * 100 + 0.7 * 80, 1)
+def test_time_buckets_renormalize_for_performance():
+    assert S.time_weighted({"peak": 90, "day": 80, "night": 70}) == 85.0
+    assert S.time_weighted({"peak": 90}) == 90.0
 
 
-def test_stability_penalizes_volatility_not_just_mean():
-    steady = S.stability_subject([90, 90, 90])
-    volatile = S.stability_subject([100, 100, 70])
-    assert steady["mean"] == volatile["mean"] == 90.0
-    assert steady["score"] > volatile["score"]
+def test_stability_missing_bucket_weight_not_transferred():
+    assert S.time_weighted({"peak": 100}, transfer=False) == 60.0
+    assert S.time_weighted({"peak": 100, "day": 100}, transfer=False) == 90.0
+
+
+def test_missing_stability_bucket_flags_insufficient():
+    res = S.score_airport(perf_buckets={"peak": [90]},
+                          stability_buckets={"peak": [0.0]}, active_days=7)
+    assert res["dimensions"]["stability"] == 60.0
+    assert set(res["missing_buckets"]) == {"day", "night"}
+    assert res["data_status"] == "partial"
+    assert res["suggestion"] != "renew"
+
+
+def test_equal_weight_nodes_inside_bucket():
+    assert S.mean_bucket([100.0, 0.0]) == 50.0
+    assert S.mean_bucket([]) is None
 
 
 def test_sufficiency_tiers_block_renewal():
-    full = S.score_airport(avail_buckets={"peak": 90}, qual_buckets={"peak": 90},
-                           download={"quality": 90, "speed": 90},
-                           stability={"qualified": {"score": 90, "mean": 90, "std": 0, "n": 3}},
+    full = S.score_airport(perf_buckets={"peak": [90], "day": [90], "night": [90]},
+                           download_buckets={"peak": [90]},
+                           stability_buckets={"peak": [0.0], "day": [0.0], "night": [0.0]},
                            active_days=7)
     assert full["data_status"] == "sufficient"
     assert full["suggestion"] == "renew"
 
-    partial = S.score_airport(avail_buckets={"peak": 90}, qual_buckets={"peak": 90},
+    partial = S.score_airport(perf_buckets={"peak": [90]},
+                              stability_buckets={"peak": [0.0], "day": [0.0], "night": [0.0]},
                               active_days=4)
     assert partial["data_status"] == "partial"
     assert partial["suggestion"] != "renew"
 
-    thin = S.score_airport(avail_buckets={"peak": 90}, qual_buckets={"peak": 90}, active_days=2)
+    thin = S.score_airport(perf_buckets={"peak": [90]},
+                           stability_buckets={"peak": [0.0], "day": [0.0], "night": [0.0]},
+                           active_days=2)
     assert thin["data_status"] == "insufficient"
 
 
@@ -77,8 +105,17 @@ def test_no_data_scores_none_not_zero():
     assert not res["complete"]
 
 
+def test_missing_dimension_renormalizes_overall_weights():
+    res = S.score_airport(perf_buckets={"peak": [80]},
+                          stability_buckets={"peak": [0.0], "day": [0.0], "night": [0.0]},
+                          active_days=7)
+    assert res["dimensions"]["download"] is None
+    assert res["weights"]["performance"] == round(70 / 90 * 100, 1)
+    assert res["total"] == round((80 * 70 + 100 * 20) / 90, 1)
+
+
 def test_core_unreliable_blocks_renewal():
-    # availability missing -> core not reliable, even with a high qualified score
-    res = S.score_airport(qual_buckets={"peak": 95}, active_days=7)
+    res = S.score_airport(stability_buckets={"peak": [0.0], "day": [0.0], "night": [0.0]},
+                          active_days=7)
     assert not res["core_reliable"]
     assert res["suggestion"] != "renew"

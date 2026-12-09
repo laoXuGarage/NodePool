@@ -57,6 +57,8 @@ DEFAULT_GROUPS = [
         "expect_status": "200-399",
         "max_latency": 1000,
         "sort_order": 3,
+        # 专项业务兼容性标签：只检测记录，不参与机场评分
+        "score_enabled": 0,
     },
     {
         "name": "GitHub",

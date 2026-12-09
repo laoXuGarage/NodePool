@@ -9,7 +9,7 @@ const loading = ref(false)
 const dialog = ref(false)
 const editing = ref(null)
 const blank = () => ({ name: '', ident: '', url: '', method: 'GET', expect_status: '200-399',
-                       expect_body: '', max_latency: 0, enabled: true, sort_order: 10 })
+                       expect_body: '', max_latency: 0, enabled: true, score_enabled: true, sort_order: 10 })
 const form = ref(blank())
 const isMobile = ref(false)
 const speedForm = ref({})
@@ -43,11 +43,14 @@ function openEdit(row) { editing.value = row; form.value = { ...row }; dialog.va
 
 async function submit() {
   if (!form.value.name || !form.value.ident || !form.value.url) return ElMessage.warning('名称、标识、检测 URL 必填')
+  if (!form.value.enabled && form.value.score_enabled) {
+    return ElMessage.warning('不允许「标签禁用、评分启用」：请先启用检测标签，或关闭评分开关')
+  }
   const payload = {
     name: form.value.name, ident: form.value.ident, url: form.value.url, method: form.value.method,
     expect_status: form.value.expect_status,
     expect_body: form.value.expect_body, max_latency: form.value.max_latency,
-    enabled: form.value.enabled,
+    enabled: form.value.enabled, score_enabled: form.value.score_enabled,
     sort_order: form.value.sort_order
   }
   try {
@@ -64,7 +67,22 @@ async function submit() {
 }
 
 async function toggle(row, enabled) {
-  try { await api.patch(`/api/groups/${row.id}`, { enabled }); await load() }
+  const payload = { enabled }
+  // 禁用检测时不允许保留评分启用：同步关闭评分开关并明确告知。
+  if (!enabled && row.score_enabled) {
+    payload.score_enabled = false
+    ElMessage.info('已禁用检测，该标签的评分开关同步关闭')
+  }
+  try { await api.patch(`/api/groups/${row.id}`, payload); await load() }
+  catch (e) { ElMessage.error(e.message) }
+}
+
+async function toggleScore(row, scoreEnabled) {
+  if (scoreEnabled && !row.enabled) {
+    ElMessage.warning('请先启用该检测标签，再开启评分')
+    return
+  }
+  try { await api.patch(`/api/groups/${row.id}`, { score_enabled: scoreEnabled }); await load() }
   catch (e) { ElMessage.error(e.message) }
 }
 
@@ -229,6 +247,8 @@ onUnmounted(() => {
           <div v-for="row in items" :key="row.id" class="np-mobile-card">
             <div class="np-mobile-card-head">
               <el-switch :model-value="row.enabled" size="small" @change="(v) => toggle(row, v)" />
+              <el-switch :model-value="row.score_enabled" size="small" :disabled="!row.enabled"
+                         title="参与机场评分" @change="(v) => toggleScore(row, v)" />
               <div class="np-mobile-title">
                 {{ row.name }}
                 <div class="np-mobile-sub">
@@ -258,6 +278,14 @@ onUnmounted(() => {
             <el-table-column label="启用" width="50" align="center">
               <template #default="{ row }">
                 <el-switch :model-value="row.enabled" size="small" @change="(v) => toggle(row, v)" />
+              </template>
+            </el-table-column>
+            <el-table-column label="评分" width="50" align="center">
+              <template #default="{ row }">
+                <el-switch :model-value="row.score_enabled" size="small"
+                           :disabled="!row.enabled"
+                           title="参与机场评分；关闭后只检测记录、不影响评分"
+                           @change="(v) => toggleScore(row, v)" />
               </template>
             </el-table-column>
             <el-table-column prop="name" label="名称" min-width="82" show-overflow-tooltip />
@@ -558,7 +586,11 @@ onUnmounted(() => {
           </el-col>
         </el-row>
         <el-form-item label="启用">
-          <el-switch v-model="form.enabled" />
+          <el-switch v-model="form.enabled" @change="(v) => { if (!v) form.score_enabled = false }" />
+        </el-form-item>
+        <el-form-item label="参与评分">
+          <el-switch v-model="form.score_enabled" :disabled="!form.enabled" />
+          <span class="np-muted" style="margin-left:8px">关闭后只检测记录访问能力，不参与机场评分；禁用检测时必须关闭</span>
         </el-form-item>
       </el-form>
       <div class="np-muted">门槛填 0 表示不限制。业务标签只决定节点名里的代号与访问能力；是否下发同时要求具备该标签且最低延迟 ≤ 门槛。</div>

@@ -41,6 +41,7 @@ class GroupIn(BaseModel):
     expect_body: str = ""
     max_latency: int = Field(default=1000, ge=0, le=60000)
     enabled: bool = True
+    score_enabled: bool = True
     sort_order: int = 10
 
 
@@ -53,6 +54,7 @@ class GroupPatch(BaseModel):
     expect_body: Optional[str] = None
     max_latency: Optional[int] = Field(default=None, ge=0, le=60000)
     enabled: Optional[bool] = None
+    score_enabled: Optional[bool] = None
     sort_order: Optional[int] = None
 
 

@@ -1,17 +1,33 @@
-"""Airport quality score: weighted four-dimension evaluation (pure functions).
+"""Airport quality score: weighted three-dimension evaluation (pure functions).
 
 Design baseline (locked):
 
-* Overall weights: availability 20%, qualified 50%, download 10%, stability 20%.
-* Time-of-day buckets apply to availability and qualified:
-  peak 17:00-24:00 60%, day 08:00-17:00 30%, night 00:00-08:00 10%. Each
-  bucket is scored independently and the remaining valid buckets are renormalized.
-* Download splits into quality 30% and speed 70%; speed is a continuous mapping,
-  not the discrete UI grade. Download only participates when a valid speed run exists.
-* Stability averages the last 7 days per subject and penalizes volatility; it is
-  computed from daily series, not by re-averaging the overall score.
-* Missing data is never scored as zero. When valid history is thin the airport may
-  still show a reference score, but a reliable renewal conclusion is withheld.
+* Overall weights: performance 70%, download 10%, stability 20%.
+* Performance = detection latency quality over the last 7 days of complete
+  batches, restricted to score-enabled business tags. Address weights: Google
+  (GG) and GitHub (GH) fixed 25% each, every other score-enabled address splits
+  the remaining 50%; weights renormalize over the addresses actually present.
+* Successful records fall into latency bands; timeout / failure records are
+  anomalies and never enter the band distribution. Band weights convert to
+  scores by cumulative attainment: a record earns the weight of every band it
+  satisfies (<=100ms -> 100 ... >1000ms -> 5, never zero).
+* Download = latest usable speed run per node within 7 days, graded by the
+  existing speed thresholds (excellent/good/poor/danger -> 100/50/20/5 by the
+  same cumulative rule). Failed runs are anomalies; source/engine-side
+  failures are infrastructure problems, skipped by the aggregation layer.
+* Stability = 100 * (1 - anomaly ratio) over the last 7 days, every node of the
+  airport, equal-weighted per day inside each node so a busy day cannot
+  dominate, then equal-weighted per node.
+* Time-of-day buckets: peak 17:00-24:00 60%, day 08:00-17:00 30%,
+  night 00:00-08:00 10%. Performance/download renormalize over valid buckets;
+  stability NEVER transfers a missing bucket's weight: the missing share is
+  lost and the history is flagged insufficient instead.
+* Dimension score = quality base * (1 - anomaly ratio). The same anomaly may
+  lower both current quality and long-term stability, but within one dimension
+  it is only deducted once (failures never enter the quality base).
+* Missing data is never scored as success or full marks: a wholly missing
+  dimension drops out and the remaining overall weights renormalize. Thin
+  history yields a reference score but no reliable renewal conclusion.
 
 This module stays a pure, read-only calculator: it never imports a service chain.
 """
@@ -19,20 +35,25 @@ import statistics
 
 # --- overall dimension weights ---------------------------------------------
 WEIGHTS = {
-    "availability": 20,   # 业务可用性
-    "qualified": 50,      # 下发合格率
-    "download": 10,       # 下载能力
-    "stability": 20,       # 长期稳定性
+    "performance": 70,   # 节点性能
+    "download": 10,      # 下载能力
+    "stability": 20,     # 长期稳定性
 }
 
-# --- time-of-day bucket weights (availability / qualified) -----------------
+# --- time-of-day bucket weights ---------------------------------------------
 TIME_WEIGHTS = {"peak": 0.6, "day": 0.3, "night": 0.1}
 
-# --- download internal weights ---------------------------------------------
-DOWNLOAD_WEIGHTS = {"quality": 0.3, "speed": 0.7}
+# --- latency bands: (inclusive upper bound ms, internal weight) -------------
+# None = open-ended worst band (>1000ms).
+LATENCY_BANDS = [(100, 50), (250, 20), (500, 15), (1000, 10), (None, 5)]
 
-# --- stability internal weights ---------------------------------------------
-STABILITY_WEIGHTS = {"qualified": 0.5, "availability": 0.3, "download": 0.2}
+# --- download grades best -> worst: internal weights ------------------------
+GRADE_WEIGHTS = [("excellent", 50), ("good", 30), ("poor", 15), ("danger", 5)]
+
+# --- core liveness addresses: fixed share of the performance address pool ---
+CORE_IDENTS = ("GG", "GH")     # Google / GitHub
+CORE_SHARE = 25.0              # each, percent
+OTHERS_POOL = 50.0             # shared equally by the remaining addresses
 
 # --- history window sufficiency (valid complete-batch days in last 7 days) --
 FULL_DAYS = 5       # >= this: sufficient history
@@ -43,62 +64,118 @@ WATCH_THRESHOLD = 60
 
 SUGGESTION_LABELS = {"renew": "建议续订", "watch": "观察", "drop": "不建议"}
 
-CONFIDENCE_FACTOR = {"normal": 1.0, "low": 0.6, "none": 0.3}
-STATUS_FACTOR = {"ok": 1.0, "partial": 0.7}
+
+def address_weights(idents: list[str]) -> dict[str, float]:
+    """Internal performance weights of score-enabled addresses (fractions).
+
+    GG/GH keep 25 each while present; the others split 50 equally. The result
+    renormalizes to 1 over the addresses actually participating, so disabling
+    an address never leaks its share into nothing.
+    """
+    idents = [i for i in idents if i]
+    if not idents:
+        return {}
+    others = [i for i in idents if i not in CORE_IDENTS]
+    raw: dict[str, float] = {}
+    for ident in idents:
+        if ident in CORE_IDENTS:
+            raw[ident] = CORE_SHARE
+        else:
+            raw[ident] = OTHERS_POOL / len(others)
+    total = sum(raw.values())
+    return {k: v / total for k, v in raw.items()}
 
 
-def time_weighted(buckets: dict | None) -> float | None:
-    """Weight a dimension by valid time buckets; missing buckets are dropped."""
+def latency_score(latency_ms: int | float | None) -> float | None:
+    """Cumulative attainment: sum of weights of every band the latency meets.
+
+    <=100ms -> 100, <=250ms -> 50, <=500ms -> 30, <=1000ms -> 15, >1000ms -> 5.
+    """
+    if latency_ms is None or latency_ms < 0:
+        return None
+    return float(sum(w for upper, w in LATENCY_BANDS
+                     if upper is None or latency_ms <= upper))
+
+
+def grade_score(grade: str | None) -> float | None:
+    """Cumulative attainment over speed grades.
+
+    excellent -> 100, good -> 50, poor -> 20, danger -> 5.
+    """
+    keys = [k for k, _ in GRADE_WEIGHTS]
+    if grade not in keys:
+        return None
+    idx = keys.index(grade)
+    return float(sum(w for _, w in GRADE_WEIGHTS[idx:]))
+
+
+def node_performance(records: list[tuple]) -> dict | None:
+    """Per-node per-address base and anomaly ratio from (ok, latency_ms).
+
+    Failures/timeouts only feed the anomaly ratio; the base comes exclusively
+    from successful records, so one anomaly is never deducted twice.
+    A node with only failures gets base 0 and anomaly 1 -> score 0.
+    """
+    if not records:
+        return None
+    total = len(records)
+    fails = sum(1 for ok, _ in records if not ok)
+    scores = [s for ok, lat in records if ok
+              and (s := latency_score(lat)) is not None]
+    base = statistics.fmean(scores) if scores else 0.0
+    return {"base": base, "anomaly": fails / total,
+            "records": total, "fails": fails}
+
+
+def quality_score(stat: dict | None) -> float | None:
+    """base * (1 - anomaly), the single anomaly deduction of a dimension."""
+    if not stat:
+        return None
+    return max(0.0, stat["base"] * (1.0 - stat["anomaly"]))
+
+
+def download_node(grade: str | None, failed: bool) -> dict | None:
+    """Per-node download stat from its latest usable run."""
+    if failed:
+        return {"base": 0.0, "anomaly": 1.0}
+    score = grade_score(grade)
+    if score is None:
+        return None
+    return {"base": score, "anomaly": 0.0}
+
+
+def mean_bucket(values: list[float | None]) -> float | None:
+    """Equal-weight mean of per-node scores inside one time bucket."""
+    vals = [v for v in values if v is not None]
+    if not vals:
+        return None
+    return round(statistics.fmean(vals), 1)
+
+
+def stability_bucket(node_rates: list[float]) -> float | None:
+    """Stability from equal-weighted per-node anomaly ratios (0-1)."""
+    if not node_rates:
+        return None
+    return round(max(0.0, 100.0 * (1.0 - statistics.fmean(node_rates))), 1)
+
+
+def time_weighted(buckets: dict | None, transfer: bool = True) -> float | None:
+    """Combine bucket scores with the 60/30/10 time weights.
+
+    transfer=True  : missing buckets drop out and the rest renormalize
+                     (performance / download).
+    transfer=False : a missing bucket keeps its weight but contributes nothing
+                     (stability) - the share is lost, never handed to others.
+    """
     if not buckets:
         return None
     valid = {k: v for k, v in buckets.items() if v is not None}
     if not valid:
         return None
-    total_w = sum(TIME_WEIGHTS[k] for k in valid)
-    return round(sum(v * TIME_WEIGHTS[k] for k, v in valid.items()) / total_w, 1)
-
-
-def speed_score_continuous(mb_per_s: float | None, thresholds: dict) -> float | None:
-    """Continuous 0-100 speed score from MB/s; avoids grade-threshold jumps."""
-    if mb_per_s is None or mb_per_s < 0:
-        return None
-    poor = float(thresholds.get("poor", 0.5))
-    good = float(thresholds.get("good", 2.0))
-    excellent = float(thresholds.get("excellent", 5.0))
-    bands = [(0.0, 0.0), (poor, 40.0), (good, 60.0), (excellent, 80.0)]
-    if mb_per_s >= excellent:
-        score = 80.0 + min(20.0, (mb_per_s - excellent) * 4.0)
-    else:
-        score = bands[0][1]
-        for (lo, lo_s), (hi, hi_s) in zip(bands, bands[1:]):
-            if lo <= mb_per_s <= hi:
-                ratio = 0 if hi == lo else (mb_per_s - lo) / (hi - lo)
-                score = lo_s + (hi_s - lo_s) * ratio
-                break
-    return round(max(0.0, min(100.0, score)), 1)
-
-
-def download_quality(sources_ok, sources_total, confidence: str, status: str) -> float:
-    """Trustworthiness of a valid speed run: source coverage, confidence, status."""
-    if sources_total:
-        source_ratio = (sources_ok or 0) / sources_total
-    else:
-        source_ratio = 1.0 if status == "ok" else 0.0
-    conf = CONFIDENCE_FACTOR.get(confidence, 0.3)
-    stat = STATUS_FACTOR.get(status, 0.7)
-    return round(max(0.0, min(100.0, 100.0 * source_ratio * conf * stat)), 1)
-
-
-def stability_subject(daily: list[float] | None) -> dict | None:
-    """Average daily performance minus a volatility penalty (std * 0.5)."""
-    if not daily:
-        return None
-    mean = statistics.fmean(daily)
-    std = statistics.pstdev(daily) if len(daily) > 1 else 0.0
-    penalty = min(mean, std * 0.5)
-    score = max(0.0, mean - penalty)
-    return {"score": round(score, 1), "mean": round(mean, 1),
-            "std": round(std, 1), "n": len(daily)}
+    if transfer:
+        total_w = sum(TIME_WEIGHTS[k] for k in valid)
+        return round(sum(v * TIME_WEIGHTS[k] for k, v in valid.items()) / total_w, 1)
+    return round(sum(v * TIME_WEIGHTS[k] for k, v in valid.items()), 1)
 
 
 def _data_status(active_days: int) -> str:
@@ -122,46 +199,29 @@ def _suggestion(total, data_status: str, core_reliable: bool):
     return "drop"
 
 
-def score_airport(*, avail_buckets=None, qual_buckets=None, download=None,
-                  stability=None, active_days: int = 0, core_reliable: bool = True):
-    """Compute the four-dimension score for one airport.
+def score_airport(*, perf_buckets=None, download_buckets=None,
+                  stability_buckets=None, active_days: int = 0) -> dict:
+    """Compute the three-dimension score for one airport.
 
-    :param avail_buckets: {peak/day/night: 0-100} business availability scores
-    :param qual_buckets:  {peak/day/night: 0-100} qualified ratio scores
-    :param download:      {"quality": 0-100, "speed": 0-100} or None
-    :param stability:      {"qualified": subj, "availability": subj, "download": subj}
-                           each subj as returned by :func:`stability_subject`
-    :param active_days:   valid complete-batch days in the last 7 days (core metrics)
-    :param core_reliable: whether availability and qualified both carry valid data
+    :param perf_buckets:      {peak/day/night: [per-node performance scores]}
+    :param download_buckets:  {peak/day/night: [per-node download scores]}
+    :param stability_buckets: {peak/day/night: [per-node 7-day anomaly ratios]}
+    :param active_days:       days with complete-batch detection in the last 7
     """
-    availability = time_weighted(avail_buckets)
-    qualified = time_weighted(qual_buckets)
-
-    if download and download.get("quality") is not None and download.get("speed") is not None:
-        dl = DOWNLOAD_WEIGHTS["quality"] * download["quality"] + \
-             DOWNLOAD_WEIGHTS["speed"] * download["speed"]
-        download_score = round(dl, 1)
-        download_detail = download
-    else:
-        download_score = None
-        download_detail = None
-
-    stability_score = None
-    stability_detail: dict = {}
-    if stability:
-        subs = {k: v["score"] for k, v in stability.items() if v}
-        if subs:
-            used = {k: STABILITY_WEIGHTS[k] for k in subs}
-            total_w = sum(used.values())
-            stability_score = round(
-                sum(subs[k] * used[k] for k in subs) / total_w, 1)
-            stability_detail = {k: stability[k] for k in subs}
+    performance = time_weighted(
+        {b: mean_bucket(v) for b, v in (perf_buckets or {}).items()})
+    download = time_weighted(
+        {b: mean_bucket(v) for b, v in (download_buckets or {}).items()})
+    stability = time_weighted(
+        {b: stability_bucket(v) for b, v in (stability_buckets or {}).items()},
+        transfer=False)
+    missing_buckets = [b for b in TIME_WEIGHTS
+                       if not (stability_buckets or {}).get(b)]
 
     dimensions = {
-        "availability": availability,
-        "qualified": qualified,
-        "download": download_score,
-        "stability": stability_score,
+        "performance": performance,
+        "download": download,
+        "stability": stability,
     }
 
     used = {k: w for k, w in WEIGHTS.items() if dimensions[k] is not None}
@@ -174,7 +234,11 @@ def score_airport(*, avail_buckets=None, qual_buckets=None, download=None,
         normalized = {k: round(used.get(k, 0) / total_weight * 100, 1) for k in WEIGHTS}
 
     data_status = _data_status(active_days)
-    reliable = core_reliable and availability is not None and qualified is not None
+    # A missing stability time bucket means the 7-day picture is incomplete:
+    # flag it instead of silently redistributing the weight.
+    if stability is not None and missing_buckets and data_status == "sufficient":
+        data_status = "partial"
+    reliable = performance is not None
 
     return {
         "total": total,
@@ -184,7 +248,6 @@ def score_airport(*, avail_buckets=None, qual_buckets=None, download=None,
         "data_status": data_status,
         "active_days": active_days,
         "core_reliable": reliable,
+        "missing_buckets": missing_buckets,
         "suggestion": _suggestion(total, data_status, reliable),
-        "download_detail": download_detail,
-        "stability_detail": stability_detail,
     }

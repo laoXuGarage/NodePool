@@ -101,6 +101,7 @@ CREATE TABLE IF NOT EXISTS test_groups (
     expect_body TEXT NOT NULL DEFAULT '',
     max_latency INTEGER NOT NULL DEFAULT 0,
     enabled INTEGER NOT NULL DEFAULT 1,
+    score_enabled INTEGER NOT NULL DEFAULT 1,
     sort_order INTEGER NOT NULL DEFAULT 0,
     is_default INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
@@ -146,8 +147,7 @@ CREATE TABLE IF NOT EXISTS score_history (
     batch_id INTEGER,
     airport_id INTEGER NOT NULL,
     total REAL,
-    availability REAL,
-    qualified REAL,
+    performance REAL,
     download REAL,
     stability REAL,
     complete INTEGER NOT NULL DEFAULT 1,
@@ -302,11 +302,51 @@ def reset_connection() -> None:
         _local.conn = None
 
 
+def _migrate_score_schema(conn) -> None:
+    """One-time upgrades for databases created before the score rework.
+
+    * test_groups gains the independent score switch; disabled tags and the
+      ChatGPT compatibility tag start detection-only (score off).
+    * score_history swaps the retired availability/qualified columns for
+      performance; historical totals are preserved so the trend stays intact.
+    """
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(test_groups)")}
+    if "score_enabled" not in cols:
+        conn.execute("ALTER TABLE test_groups ADD COLUMN score_enabled INTEGER NOT NULL DEFAULT 1")
+        conn.execute("UPDATE test_groups SET score_enabled=0 WHERE enabled=0 OR ident='GPT'")
+        conn.commit()
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(score_history)")}
+    if cols and "performance" not in cols:
+        conn.executescript("""
+            CREATE TABLE score_history_mig (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts TEXT NOT NULL,
+                batch_id INTEGER,
+                airport_id INTEGER NOT NULL,
+                total REAL,
+                performance REAL,
+                download REAL,
+                stability REAL,
+                complete INTEGER NOT NULL DEFAULT 1,
+                UNIQUE (ts, airport_id)
+            );
+            INSERT INTO score_history_mig
+                (ts, batch_id, airport_id, total, download, stability, complete)
+                SELECT ts, batch_id, airport_id, total, download, stability, complete
+                FROM score_history;
+            DROP TABLE score_history;
+            ALTER TABLE score_history_mig RENAME TO score_history;
+            CREATE INDEX IF NOT EXISTS idx_score_history_ts ON score_history(ts);
+        """)
+        conn.commit()
+
+
 def init_db() -> None:
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
     conn = connect()
     conn.executescript(SCHEMA)
     conn.commit()
+    _migrate_score_schema(conn)
 
     for key, value in config.DEFAULT_SETTINGS.items():
         if key == "sub_token":
@@ -324,10 +364,11 @@ def init_db() -> None:
         for g in config.DEFAULT_GROUPS:
             conn.execute(
                 "INSERT INTO test_groups (name, ident, url, method, timeout, expect_status,"
-                " expect_body, max_latency, enabled, sort_order, is_default, created_at)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                " expect_body, max_latency, enabled, score_enabled, sort_order, is_default, created_at)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (g["name"], g["ident"], g["url"], "GET", 8, g["expect_status"], "",
-                 g.get("max_latency", 1000), 1, g["sort_order"], 1, now()),
+                 g.get("max_latency", 1000), 1, g.get("score_enabled", 1),
+                 g["sort_order"], 1, now()),
             )
         conn.commit()
 

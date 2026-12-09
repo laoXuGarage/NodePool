@@ -30,7 +30,17 @@ def _group_stats() -> list[dict]:
 
 
 def _group_payload(g: dict) -> dict:
-    return {**g, "enabled": bool(g["enabled"]), "is_default": bool(g["is_default"])}
+    return {**g, "enabled": bool(g["enabled"]),
+            "score_enabled": bool(g.get("score_enabled", 1)),
+            "is_default": bool(g["is_default"])}
+
+
+def _check_switch_combo(enabled: bool, score_enabled: bool) -> None:
+    """A tag without detection must never feed the score."""
+    if score_enabled and not enabled:
+        raise HTTPException(
+            status_code=400,
+            detail="不允许「标签禁用、评分启用」：请先启用该检测标签，或同时关闭其评分开关")
 
 
 @router.get("", dependencies=protected)
@@ -42,13 +52,14 @@ async def list_groups():
 async def create_group(payload: GroupIn):
     if db.row("SELECT id FROM test_groups WHERE ident=?", (payload.ident,)):
         raise HTTPException(status_code=400, detail="标识已被其他业务标签使用")
+    _check_switch_combo(payload.enabled, payload.score_enabled)
     group_id = db.execute(
         """INSERT INTO test_groups (name, ident, url, method, timeout, expect_status, expect_body,
-           max_latency, enabled, sort_order, is_default, created_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+           max_latency, enabled, score_enabled, sort_order, is_default, created_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (payload.name, payload.ident.strip(), payload.url, payload.method.upper(),
          payload.timeout, payload.expect_status, payload.expect_body, payload.max_latency,
-         int(payload.enabled), payload.sort_order, 0, db.now()),
+         int(payload.enabled), int(payload.score_enabled), payload.sort_order, 0, db.now()),
     )
     db.append_log("INFO", "业务标签", f"新增业务标签：{payload.name}/{payload.ident}")
     return _group_payload(db.row("SELECT * FROM test_groups WHERE id=?", (group_id,)))
@@ -66,18 +77,19 @@ async def update_group(group_id: int, payload: GroupPatch):
     for key, value in data.items():
         if value is None:
             continue
-        if key == "enabled":
+        if key in ("enabled", "score_enabled"):
             group[key] = int(bool(value))
         elif key == "method":
             group[key] = str(value).upper()
         else:
             group[key] = value
+    _check_switch_combo(bool(group["enabled"]), bool(group.get("score_enabled", 1)))
     db.execute(
         """UPDATE test_groups SET name=?, ident=?, url=?, method=?, timeout=?, expect_status=?,
-           expect_body=?, max_latency=?, enabled=?, sort_order=? WHERE id=?""",
+           expect_body=?, max_latency=?, enabled=?, score_enabled=?, sort_order=? WHERE id=?""",
         (group["name"], group["ident"], group["url"], group["method"], group["timeout"],
          group["expect_status"], group["expect_body"], group["max_latency"],
-         group["enabled"], group["sort_order"], group_id),
+         group["enabled"], group.get("score_enabled", 1), group["sort_order"], group_id),
     )
     return _group_payload(db.row("SELECT * FROM test_groups WHERE id=?", (group_id,)))
 
