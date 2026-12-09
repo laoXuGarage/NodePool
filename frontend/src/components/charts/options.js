@@ -166,50 +166,66 @@ export function buildScoreTrendOption({ trend, dark = false, animate = true } = 
     }))
   }
 }
+/* ---------------------------------------------------------------- 维度对比（性能 / 下载 / 稳定） */
+const DIM_META = {
+  performance: { label: '节点性能', weight: 70 },
+  download: { label: '下载能力', weight: 10 },
+  stability: { label: '长期稳定', weight: 20 }
+}
 
-/* ---------------------------------------------------------------- 评分构成（维度贡献堆叠） */
-export function buildScoreStackOption({ airports = [], dark = false, animate = true } = {}) {
-  const rows = airports
-    .filter(a => a?.score?.total != null)
-    .sort((a, b) => (b.score.total ?? 0) - (a.score.total ?? 0))
+function dimDetail(row, dimension) {
+  const score = row?.score || {}
+  const dim = (v) => (v == null ? '—' : v)
+  if (dimension === 'performance') {
+    const p = score.performance_detail
+    if (!p) return '暂无检测数据'
+    return `异常率 ${dim(p.anomaly)}% · ${dim(p.records)} 次检测 · ${dim(p.nodes)} 节点`
+  }
+  if (dimension === 'download') {
+    const d = score.download_detail
+    if (!d) return '无测速数据（机场排除测速或暂无结果）'
+    const g = d.grades || {}
+    return `优${g.excellent || 0} 良${g.good || 0} 差${g.poor || 0} 劣${g.danger || 0}`
+      + ` · 失败${d.failed || 0} · 异常率 ${dim(d.anomaly)}%`
+  }
+  const s = score.stability_detail
+  if (!s) return '暂无近7天检测数据'
+  const miss = score.missing_buckets?.length ? ` · 缺时段 ${score.missing_buckets.join('/')}` : ''
+  return `近7天异常率 ${dim(s.anomaly)}% · ${dim(s.nodes)} 节点 · ${dim(s.days)} 天${miss}`
+}
+
+export function buildDimensionCompareOption({ airports = [], dimension = 'performance', dark = false, animate = true } = {}) {
+  const meta = DIM_META[dimension]
+  if (!meta) return null
+  const rows = (Array.isArray(airports) ? airports : [])
+    .filter(a => a?.score)
+    .sort((a, b) => {
+      const av = a.score?.dimensions?.[dimension]
+      const bv = b.score?.dimensions?.[dimension]
+      if (av == null && bv == null) return 0
+      if (av == null) return 1
+      if (bv == null) return -1
+      return bv - av
+    })
   if (!rows.length) return null
   const c = theme(dark)
-  const dims = [
-    { name: '节点性能', key: 'performance', weight: 70, color: '#2f4a47', darkColor: '#6f9c94' },
-    { name: '下载能力', key: 'download', weight: 10, color: '#e3a51b', darkColor: '#e3a51b' },
-    { name: '长期稳定', key: 'stability', weight: 20, color: dark ? '#3c5652' : '#c3d3d2', darkColor: '#3c5652' }
-  ]
-  const contribution = (row, d) => {
-    const dim = row.score?.dimensions?.[d.key]
-    if (dim == null) return 0
-    const w = row.score?.weights?.[d.key] ?? d.weight
-    return Math.round(Number(dim) * Number(w)) / 100
-  }
+  const tierColor = (v) => (v >= 80 ? '#2f9c6a' : v >= 60 ? '#e3a51b' : '#c96a4a')
   return {
     backgroundColor: 'transparent',
     ...animation(animate, 1100),
-    grid: { left: 40, right: 14, top: 38, bottom: 28 },
+    grid: { left: 36, right: 14, top: 26, bottom: 30 },
     tooltip: {
       ...baseTooltip(c), trigger: 'axis',
       axisPointer: { type: 'shadow', shadowStyle: { color: c.track } },
       formatter: (params) => {
         const list = Array.isArray(params) ? params : [params]
-        const total = list.reduce((s, p) => s + (Number(p.value) || 0), 0)
-        let html = `<div style="font-size:11px;opacity:.7;margin-bottom:6px">${escapeHtml(list[0]?.axisValueLabel)}</div>`
-        list.forEach((p) => {
-          const pct = total > 0 ? Math.round((Number(p.value) || 0) / total * 100) : 0
-          html += '<div style="display:flex;align-items:center;gap:8px;margin:3px 0;font-size:12px">'
-            + `<i style="width:8px;height:8px;border-radius:2px;background:${p.color};display:inline-block"></i>`
-            + `<span style="flex:1">${escapeHtml(p.seriesName)}</span>`
-            + `<b>${escapeHtml(p.value)}</b><span style="opacity:.65">分 · ${pct}%</span></div>`
-        })
-        html += `<div style="margin-top:6px;font-size:12px;border-top:1px solid rgba(255,255,255,.15);padding-top:5px">总分 <b>${escapeHtml(Math.round(total * 10) / 10)}</b></div>`
-        return html
+        const row = rows.find(a => a.name === list[0]?.name)
+        const v = row?.score?.dimensions?.[dimension]
+        return `<b>${escapeHtml(list[0]?.name)}</b><br/>`
+          + `${escapeHtml(meta.label)}得分 <b>${v == null ? '无数据' : escapeHtml(v)}</b>`
+          + `<span style="opacity:.65"> · 权重 ${meta.weight}%</span><br/>`
+          + `<span style="opacity:.8">${escapeHtml(dimDetail(row, dimension))}</span>`
       }
-    },
-    legend: {
-      top: 2, right: 2, itemWidth: 9, itemHeight: 9, itemGap: 12, icon: 'circle',
-      textStyle: { color: c.legend, fontSize: 11 }
     },
     xAxis: {
       type: 'category', data: rows.map(a => a.name),
@@ -220,111 +236,19 @@ export function buildScoreStackOption({ airports = [], dark = false, animate = t
       ...axisBase(c), axisLine: { show: false },
       splitLine: { lineStyle: { color: c.split, type: 'dashed' } }
     },
-    series: dims.map((d, si) => ({
-      name: d.name, type: 'bar', stack: 'score', barMaxWidth: 26,
-      data: rows.map(a => contribution(a, d)),
-      itemStyle: {
-        color: dark ? d.darkColor : d.color,
-        borderRadius: si === dims.length - 1 ? [6, 6, 0, 0] : 0
-      },
-      animationDelay: (i) => si * 90 + i * 40
-    }))
-  }
-}
-
-/* ---------------------------------------------------------------- 评分分层占比环图 */
-export function buildScoreTierOption({ airports = [], dark = false, animate = true } = {}) {
-  const rows = Array.isArray(airports) ? airports : []
-  if (!rows.length) return null
-  const scored = rows.filter(a => a?.score?.total != null)
-  const tiers = [
-    { name: '优秀 ≥80', value: scored.filter(a => a.score.total >= 80).length, itemStyle: { color: '#2f9c6a' } },
-    { name: '良好 60–79', value: scored.filter(a => a.score.total >= 60 && a.score.total < 80).length, itemStyle: { color: '#e3a51b' } },
-    { name: '偏弱 <60', value: scored.filter(a => a.score.total < 60).length, itemStyle: { color: '#c96a4a' } },
-    { name: '暂无评分', value: rows.length - scored.length, itemStyle: { color: dark ? '#3c5652' : '#d9e2e2' } }
-  ].filter(p => p.value > 0)
-  if (!tiers.length) return null
-  const c = theme(dark)
-  const avg = scored.length
-    ? Math.round(scored.reduce((s, a) => s + Number(a.score.total), 0) / scored.length * 10) / 10
-    : null
-
-  const font = '700 30px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif'
-  const subFont = '500 11px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif'
-  return {
-    backgroundColor: 'transparent',
-    ...animation(animate, 1200),
-    tooltip: {
-      ...baseTooltip(c), trigger: 'item',
-      formatter: (p) => `<b>${escapeHtml(p.name)}</b><br/>${escapeHtml(p.value)} 个机场 · ${escapeHtml(p.percent)}%`
-    },
-    legend: {
-      bottom: 0, left: 'center', itemWidth: 9, itemHeight: 9, itemGap: 12, icon: 'circle',
-      textStyle: { color: c.legend, fontSize: 10.5 }
-    },
-    graphic: [
-      { type: 'text', left: 'center', top: '40%', silent: true,
-        style: { text: avg == null ? '—' : String(avg), textAlign: 'center', fill: c.center, font } },
-      { type: 'text', left: 'center', top: '53%', silent: true,
-        style: { text: '平均总分', textAlign: 'center', fill: c.sub, font: subFont } }
-    ],
     series: [{
-      type: 'pie', radius: ['62%', '82%'], center: ['50%', '46%'],
-      startAngle: 90, minAngle: 6, avoidLabelOverlap: true,
-      label: { show: false }, labelLine: { show: false },
-      itemStyle: { borderColor: c.border, borderWidth: 4, borderRadius: 7 },
-      emphasis: { scale: true, scaleSize: 7, itemStyle: { shadowBlur: 18, shadowColor: 'rgba(227,165,27,.35)' } },
-      data: tiers,
-      animationDelay: (i) => 260 + i * 170
-    }]
-  }
-}
-
-/* ---------------------------------------------------------------- 机场总分排行 */
-export function buildScoreRankOption({ airports = [], dark = false, animate = true } = {}) {
-  const rows = (Array.isArray(airports) ? airports : [])
-    .filter(a => a?.score?.total != null)
-    .sort((a, b) => a.score.total - b.score.total)
-  if (!rows.length) return null
-  const c = theme(dark)
-  const tierColor = (v) => (v >= 80 ? '#2f9c6a' : v >= 60 ? '#e3a51b' : '#c96a4a')
-  return {
-    backgroundColor: 'transparent',
-    ...animation(animate, 1100),
-    grid: { left: 92, right: 34, top: 14, bottom: 26 },
-    tooltip: {
-      ...baseTooltip(c), trigger: 'axis',
-      axisPointer: { type: 'shadow', shadowStyle: { color: c.track } },
-      formatter: (params) => {
-        const list = Array.isArray(params) ? params : [params]
-        const row = rows.find(a => a.name === list[0]?.name)
-        const d = row?.score?.dimensions || {}
-        const dim = (v) => (v == null ? '—' : v)
-        return `<b>${escapeHtml(list[0]?.name)}</b><br/>总分 <b>${escapeHtml(list[0]?.value)}</b><br/>`
-          + `性能 ${escapeHtml(dim(d.performance))} · 下载 ${escapeHtml(dim(d.download))} · 稳定 ${escapeHtml(dim(d.stability))}`
-      }
-    },
-    xAxis: {
-      type: 'value', min: 0, max: 100, interval: 20,
-      ...axisBase(c), axisLine: { show: false },
-      splitLine: { lineStyle: { color: c.split, type: 'dashed' } }
-    },
-    yAxis: {
-      type: 'category', data: rows.map(a => a.name),
-      ...axisBase(c),
-      axisLabel: { ...axisBase(c).axisLabel, width: 84, overflow: 'truncate' }
-    },
-    series: [{
-      type: 'bar', barWidth: 11,
-      data: rows.map(a => ({
-        value: a.score.total,
-        itemStyle: { color: verticalGradient(tierColor(a.score.total), 1, 0.72) }
-      })),
+      name: meta.label, type: 'bar', barMaxWidth: 26,
+      data: rows.map(a => {
+        const v = a.score?.dimensions?.[dimension]
+        return v == null
+          ? { value: null }
+          : { value: v, itemStyle: { color: verticalGradient(tierColor(v), 1, 0.72) } }
+      }),
       showBackground: true, backgroundStyle: { color: c.track, borderRadius: [7, 7, 7, 7] },
       itemStyle: { borderRadius: [7, 7, 7, 7] },
       label: {
-        show: true, position: 'right', fontSize: 10.5, fontWeight: 700,
-        color: c.legend, formatter: (p) => String(p.value)
+        show: true, position: 'top', fontSize: 10.5, fontWeight: 700,
+        color: c.legend, formatter: (p) => (p.value == null ? '—' : String(p.value))
       },
       animationDelay: (i) => i * 90
     }]

@@ -8,9 +8,7 @@ import { isDark } from '../theme'
 import { isNarrow } from '../device'
 import {
   buildScoreTrendOption,
-  buildScoreStackOption,
-  buildScoreTierOption,
-  buildScoreRankOption
+  buildDimensionCompareOption
 } from '../components/charts/options'
 
 /* ---------------------------------------------------------------- 数据状态与请求
@@ -80,14 +78,14 @@ const themeKey = computed(() => (isDark.value ? 1 : 0))
 const scoreTrendOption = computed(() => buildScoreTrendOption({
   trend: trend.value, ...chartFlags.value
 }))
-const scoreStackOption = computed(() => buildScoreStackOption({
-  airports: data.value?.airports || [], ...chartFlags.value
+const performanceOption = computed(() => buildDimensionCompareOption({
+  airports: data.value?.airports || [], dimension: 'performance', ...chartFlags.value
 }))
-const scoreTierOption = computed(() => buildScoreTierOption({
-  airports: data.value?.airports || [], ...chartFlags.value
+const downloadOption = computed(() => buildDimensionCompareOption({
+  airports: data.value?.airports || [], dimension: 'download', ...chartFlags.value
 }))
-const scoreRankOption = computed(() => buildScoreRankOption({
-  airports: data.value?.airports || [], ...chartFlags.value
+const stabilityOption = computed(() => buildDimensionCompareOption({
+  airports: data.value?.airports || [], dimension: 'stability', ...chartFlags.value
 }))
 
 /* ---------------------------------------------------------------- 请求与业务动作（原样保留） */
@@ -318,11 +316,11 @@ onUnmounted(() => {
 
           <section class="np2-card np2-rise" style="animation-delay:.5s">
             <div class="np2-card-head">
-              <div><h2>评分构成</h2><p>各机场三维得分贡献 · 性能 70% / 下载 10% / 稳定 20%</p></div>
+              <div><h2>稳定性对比</h2><p>近7天异常率评分 · 全部节点 · 权重 20%</p></div>
               <span class="np2-badge">ECharts · bar</span>
             </div>
-            <NpChart v-if="scoreStackOption" :option="scoreStackOption" :replay-key="replayKey" :theme-key="themeKey"
-                     height="224px" aria-label="机场评分维度贡献堆叠柱状图" />
+            <NpChart v-if="stabilityOption" :option="stabilityOption" :replay-key="replayKey" :theme-key="themeKey"
+                     height="224px" aria-label="机场长期稳定性对比柱状图" />
             <div v-else class="np2-empty">暂无评分数据，完成一轮检测后生成</div>
           </section>
         </div>
@@ -361,21 +359,21 @@ onUnmounted(() => {
 
           <section class="np2-card np2-rise" style="animation-delay:.46s">
             <div class="np2-card-head">
-              <div><h2>评分分层占比</h2><p>优秀 ≥80 · 良好 60–79 · 偏弱 &lt;60 · 中心为平均总分</p></div>
-              <span class="np2-badge">pie</span>
+              <div><h2>性能对比</h2><p>延迟分档 × 异常率 · 权重 70% · 悬停看检测明细</p></div>
+              <span class="np2-badge">bar</span>
             </div>
-            <NpChart v-if="scoreTierOption" :option="scoreTierOption" :replay-key="replayKey" :theme-key="themeKey"
-                     height="224px" aria-label="机场评分分层占比环形图" />
+            <NpChart v-if="performanceOption" :option="performanceOption" :replay-key="replayKey" :theme-key="themeKey"
+                     height="224px" aria-label="机场节点性能对比柱状图" />
             <div v-else class="np2-empty">暂无机场评分数据</div>
           </section>
 
           <section class="np2-card np2-rise" style="animation-delay:.54s">
             <div class="np2-card-head">
-              <div><h2>机场总分排行</h2><p>按总分排序 · 颜色对应评分分层</p></div>
+              <div><h2>下载对比</h2><p>速度等级 × 测速异常率 · 权重 10% · 排除机场不计</p></div>
               <span class="np2-badge gold">bar</span>
             </div>
-            <NpChart v-if="scoreRankOption" :option="scoreRankOption" :replay-key="replayKey" :theme-key="themeKey"
-                     height="200px" aria-label="机场总分排行条形图" />
+            <NpChart v-if="downloadOption" :option="downloadOption" :replay-key="replayKey" :theme-key="themeKey"
+                     height="200px" aria-label="机场下载能力对比柱状图" />
             <div v-else class="np2-empty">暂无评分数据</div>
           </section>
 
