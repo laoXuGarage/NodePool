@@ -8,9 +8,9 @@ import { isDark } from '../theme'
 import { isNarrow } from '../device'
 import {
   buildScoreTrendOption,
-  buildRingOption,
-  buildGroupBarOption,
-  buildHistoryOption
+  buildScoreStackOption,
+  buildScoreTierOption,
+  buildScoreRankOption
 } from '../components/charts/options'
 
 /* ---------------------------------------------------------------- 数据状态与请求
@@ -80,20 +80,14 @@ const themeKey = computed(() => (isDark.value ? 1 : 0))
 const scoreTrendOption = computed(() => buildScoreTrendOption({
   trend: trend.value, ...chartFlags.value
 }))
-const ringOption = computed(() => buildRingOption({
-  nodes: {
-    total: data.value?.nodes_total || 0,
-    available: data.value?.nodes_available || 0,
-    qualified: data.value?.nodes_qualified || 0,
-    unavailable: data.value?.nodes_unavailable || 0
-  },
-  ...chartFlags.value
+const scoreStackOption = computed(() => buildScoreStackOption({
+  airports: data.value?.airports || [], ...chartFlags.value
 }))
-const groupBarOption = computed(() => buildGroupBarOption({
-  groups: data.value?.groups || [], ...chartFlags.value
+const scoreTierOption = computed(() => buildScoreTierOption({
+  airports: data.value?.airports || [], ...chartFlags.value
 }))
-const historyOption = computed(() => buildHistoryOption({
-  history: data.value?.share_history || [], ...chartFlags.value
+const scoreRankOption = computed(() => buildScoreRankOption({
+  airports: data.value?.airports || [], ...chartFlags.value
 }))
 
 /* ---------------------------------------------------------------- 请求与业务动作（原样保留） */
@@ -324,12 +318,12 @@ onUnmounted(() => {
 
           <section class="np2-card np2-rise" style="animation-delay:.5s">
             <div class="np2-card-head">
-              <div><h2>近期趋势</h2><p>share_history · 节点 / 有标签 / 入选</p></div>
+              <div><h2>评分构成</h2><p>各机场三维得分贡献 · 性能 70% / 下载 10% / 稳定 20%</p></div>
               <span class="np2-badge">ECharts · bar</span>
             </div>
-            <NpChart v-if="historyOption" :option="historyOption" :replay-key="replayKey" :theme-key="themeKey"
-                     height="224px" aria-label="近期节点趋势柱状图" />
-            <div v-else class="np2-empty">暂无历史快照</div>
+            <NpChart v-if="scoreStackOption" :option="scoreStackOption" :replay-key="replayKey" :theme-key="themeKey"
+                     height="224px" aria-label="机场评分维度贡献堆叠柱状图" />
+            <div v-else class="np2-empty">暂无评分数据，完成一轮检测后生成</div>
           </section>
         </div>
 
@@ -367,22 +361,22 @@ onUnmounted(() => {
 
           <section class="np2-card np2-rise" style="animation-delay:.46s">
             <div class="np2-card-head">
-              <div><h2>节点构成</h2><p>nodes_* · 互斥三段，合计 = 节点总数</p></div>
+              <div><h2>评分分层占比</h2><p>优秀 ≥80 · 良好 60–79 · 偏弱 &lt;60 · 中心为平均总分</p></div>
               <span class="np2-badge">pie</span>
             </div>
-            <NpChart v-if="ringOption" :option="ringOption" :replay-key="replayKey" :theme-key="themeKey"
-                     height="224px" aria-label="节点构成环形图" />
-            <div v-else class="np2-empty">暂无节点数据</div>
+            <NpChart v-if="scoreTierOption" :option="scoreTierOption" :replay-key="replayKey" :theme-key="themeKey"
+                     height="224px" aria-label="机场评分分层占比环形图" />
+            <div v-else class="np2-empty">暂无机场评分数据</div>
           </section>
 
           <section class="np2-card np2-rise" style="animation-delay:.54s">
             <div class="np2-card-head">
-              <div><h2>各分组通过数</h2><p>groups[].passed · 细柱 / 背景轨道</p></div>
+              <div><h2>机场总分排行</h2><p>按总分排序 · 颜色对应评分分层</p></div>
               <span class="np2-badge gold">bar</span>
             </div>
-            <NpChart v-if="groupBarOption" :option="groupBarOption" :replay-key="replayKey" :theme-key="themeKey"
-                     height="200px" aria-label="各检测分组通过节点数柱状图" />
-            <div v-else class="np2-empty">暂无分组数据</div>
+            <NpChart v-if="scoreRankOption" :option="scoreRankOption" :replay-key="replayKey" :theme-key="themeKey"
+                     height="200px" aria-label="机场总分排行条形图" />
+            <div v-else class="np2-empty">暂无评分数据</div>
           </section>
 
         </div>
@@ -393,7 +387,7 @@ onUnmounted(() => {
         <span class="np2-tag">/api/dashboard</span>
         <span class="np2-tag">score_trend</span>
         <span class="np2-tag">groups</span>
-        <span class="np2-tag">share_history</span>
+        <span class="np2-tag">airports[].score</span>
         <span class="np2-foot-end">全部为现有字段 · 零新增接口 ✓</span>
       </footer>
     </template>
