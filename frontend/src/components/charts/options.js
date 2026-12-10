@@ -369,3 +369,47 @@ export function buildStabilityBucketsOption({ airports = [], dark = false, anima
     }))
   }
 }
+
+/* ---------------------------------------------------------------- 节点检测环形进度
+   复用 v1.032 环形图视觉：双段圆环 + 中心读数，替代线性进度条。 */
+export function buildDetectRingOption({ runtime = {}, dark = false, animate = true } = {}) {
+  const total = Number(runtime.total) || 0
+  const done = Math.min(Number(runtime.done) || 0, total)
+  const pct = total ? Math.round((done / total) * 1000) / 10 : 0
+  const c = theme(dark)
+  const trackColor = dark ? '#3c5652' : '#d9e2e2'
+  const data = total
+    ? [
+        { name: '已完成', value: done, itemStyle: { color: '#e3a51b' } },
+        { name: '剩余', value: Math.max(total - done, 0), itemStyle: { color: trackColor } }
+      ].filter(p => p.value > 0)
+    : [{ name: '尚未检测', value: 1, itemStyle: { color: trackColor } }]
+  const stateText = runtime.running
+    ? (runtime.paused ? '已暂停' : '检测中')
+    : (total ? '上轮完成' : '待检测')
+  const font = '700 26px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif'
+  const subFont = '500 11px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif'
+  return {
+    backgroundColor: 'transparent',
+    ...animation(animate, 900),
+    tooltip: {
+      ...baseTooltip(c), trigger: 'item',
+      formatter: (p) => `<b>${escapeHtml(p.name)}</b><br/>${escapeHtml(p.value)} 个节点`
+    },
+    graphic: [
+      { type: 'text', left: 'center', top: '40%', silent: true,
+        style: { text: total ? `${pct}%` : '—', textAlign: 'center', fill: c.center, font } },
+      { type: 'text', left: 'center', top: '55%', silent: true,
+        style: { text: stateText, textAlign: 'center', fill: c.sub, font: subFont } }
+    ],
+    series: [{
+      type: 'pie', radius: ['62%', '82%'], center: ['50%', '50%'],
+      startAngle: 90, minAngle: 4, avoidLabelOverlap: true,
+      label: { show: false }, labelLine: { show: false },
+      itemStyle: { borderColor: c.border, borderWidth: 4, borderRadius: 7 },
+      emphasis: { scale: true, scaleSize: 5, itemStyle: { shadowBlur: 14, shadowColor: 'rgba(227,165,27,.35)' } },
+      data,
+      animationDelay: (i) => 200 + i * 150
+    }]
+  }
+}

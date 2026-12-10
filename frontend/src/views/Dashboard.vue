@@ -10,7 +10,8 @@ import {
   buildScoreTrendOption,
   buildPerformanceMixOption,
   buildDownloadMixOption,
-  buildStabilityBucketsOption
+  buildStabilityBucketsOption,
+  buildDetectRingOption
 } from '../components/charts/options'
 
 /* ---------------------------------------------------------------- 数据状态与请求
@@ -26,7 +27,6 @@ let timer = null
 function syncMobile(e) { isMobile.value = isNarrow(e.matches) }
 
 const runtime = computed(() => (data.value?.runtime) || {})
-const progress = computed(() => runtime.value.progress || 0)
 const running = computed(() => !!runtime.value.running)
 
 const SUGGESTION_META = {
@@ -88,6 +88,9 @@ const downloadOption = computed(() => buildDownloadMixOption({
 }))
 const stabilityOption = computed(() => buildStabilityBucketsOption({
   airports: data.value?.airports || [], ...chartFlags.value
+}))
+const detectRingOption = computed(() => buildDetectRingOption({
+  runtime: runtime.value, ...chartFlags.value
 }))
 
 /* ---------------------------------------------------------------- 请求与业务动作（原样保留） */
@@ -251,14 +254,16 @@ onUnmounted(() => {
       <div class="np2-grid">
         <!-- 左列 -->
         <div class="np2-col">
-          <section class="np2-card np2-rise" style="animation-delay:.34s">
+          <section class="np2-card np2-rise np2-grow" style="animation-delay:.34s">
             <div class="np2-card-head">
               <div><h2>评分走势</h2><p>近7天评分历史 · 每轮检测后快照 · 非当日实时曲线</p></div>
               <span class="np2-badge gold">近7天</span>
             </div>
-            <NpChart v-if="scoreTrendOption" :option="scoreTrendOption" :replay-key="replayKey" :theme-key="themeKey"
-                     height="262px" aria-label="机场评分走势折线图" />
-            <div v-else class="np2-empty">暂无评分历史，完成一轮检测后生成走势</div>
+            <div class="np2-chart-fill trend">
+              <NpChart v-if="scoreTrendOption" :option="scoreTrendOption" :replay-key="replayKey" :theme-key="themeKey"
+                       height="100%" aria-label="机场评分走势折线图" />
+              <div v-else class="np2-empty">暂无评分历史，完成一轮检测后生成走势</div>
+            </div>
             <p class="np2-note"><i />图例可点击筛选 · 悬停读数 · 按住 Shift 滚轮缩放</p>
           </section>
 
@@ -339,30 +344,33 @@ onUnmounted(() => {
                 </template>
               </div>
             </div>
-            <div class="np2-detect">
-              <div class="np2-progress-head">
-                <span>阶段：{{ runtime.phase || '空闲' }}</span>
-                <span class="np2-muted">进度 {{ runtime.done || 0 }}/{{ runtime.total || 0 }}</span>
+            <div class="np2-detect-body">
+              <div class="np2-detect-ring">
+                <NpChart :option="detectRingOption" :replay-key="replayKey" :theme-key="themeKey"
+                         height="100%" aria-label="节点检测进度环形图" />
               </div>
-              <el-progress :percentage="progress" :stroke-width="10" :color="running ? '#e3a51b' : '#c3d3d2'" />
-              <div class="np2-detect-meta">
-                <span v-if="runtime.deferred" class="np2-warn">等待 {{ runtime.deferred_reason || '下载测速完成' }}</span>
-                <span class="np2-muted">最近完成：{{ formatTs(runtime.last_cycle_at) }}</span>
+              <div class="np2-detect-info">
+                <div class="np2-detect-phase">阶段：{{ runtime.phase || '空闲' }}</div>
+                <div class="np2-detect-count"><b>{{ runtime.done || 0 }}</b><span>/{{ runtime.total || 0 }} 节点</span></div>
+                <div v-if="runtime.deferred" class="np2-warn">等待 {{ runtime.deferred_reason || '下载测速完成' }}</div>
+                <div class="np2-muted">最近完成：{{ formatTs(runtime.last_cycle_at) }}</div>
               </div>
-              <div v-if="data?.groups?.length" class="np2-chips">
-                <el-tag v-for="g in data.groups" :key="g.id" effect="plain">{{ g.ident }} · 通过 {{ g.passed }}</el-tag>
-              </div>
+            </div>
+            <div v-if="data?.groups?.length" class="np2-chips">
+              <el-tag v-for="g in data.groups" :key="g.id" effect="plain">{{ g.ident }} · 通过 {{ g.passed }}</el-tag>
             </div>
           </section>
 
-          <section class="np2-card np2-rise" style="animation-delay:.46s">
+          <section class="np2-card np2-rise np2-grow" style="animation-delay:.46s">
             <div class="np2-card-head">
               <div><h2>稳定性对比</h2><p>近7天分时段稳定率 · 越高越稳 · 悬停看失败/总次数</p></div>
               <span class="np2-badge">分时段</span>
             </div>
-            <NpChart v-if="stabilityOption" :option="stabilityOption" :replay-key="replayKey" :theme-key="themeKey"
-                     height="260px" aria-label="机场长期稳定性对比柱状图" />
-            <div v-else class="np2-empty">暂无评分数据，完成一轮检测后生成</div>
+            <div class="np2-chart-fill">
+              <NpChart v-if="stabilityOption" :option="stabilityOption" :replay-key="replayKey" :theme-key="themeKey"
+                       height="100%" aria-label="机场长期稳定性对比柱状图" />
+              <div v-else class="np2-empty">暂无评分数据，完成一轮检测后生成</div>
+            </div>
           </section>
 
         </div>
@@ -508,15 +516,23 @@ button.np2-chip { cursor: pointer; font-family: inherit; }
 .np2-num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
 
 /* 布局 */
-.np2-grid { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.np2-grid { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); gap: 18px; align-items: stretch; }
 .np2-col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+/* 两列末端卡片吸收列高差：图表填满剩余高度，页面不再留灰底空白 */
+.np2-grow { flex: 1; display: flex; flex-direction: column; }
+.np2-chart-fill { flex: 1; min-height: 260px; }
+.np2-chart-fill.trend { min-height: 262px; }
+.np2-chart-fill .np2-empty { height: 100%; }
 .np2-mixrow { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; margin-top: 18px; align-items: start; }
 
 /* 检测卡 */
 .np2-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-.np2-detect { margin-top: 10px; }
-.np2-progress-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 13px; }
-.np2-detect-meta { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; }
+.np2-detect-body { display: flex; align-items: center; gap: 18px; margin-top: 4px; }
+.np2-detect-ring { flex: 0 0 168px; height: 168px; }
+.np2-detect-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; font-size: 12.5px; }
+.np2-detect-phase { font-weight: 600; color: var(--text); }
+.np2-detect-count b { font-size: 24px; font-weight: 750; letter-spacing: -.6px; color: var(--text); font-variant-numeric: tabular-nums; }
+.np2-detect-count span { color: var(--muted); margin-left: 4px; }
 .np2-warn { color: #b9830c; }
 .np2-chips { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
 .np2-chips :deep(.el-tag) { margin: 0; }
@@ -566,6 +582,8 @@ button.np2-chip { cursor: pointer; font-family: inherit; }
   .np2-card { padding: 16px; border-radius: 18px; }
   .np2-head h1 { font-size: 21px; }
   .np2-card-head { flex-direction: column; }
+  .np2-detect-body { gap: 12px; }
+  .np2-detect-ring { flex-basis: 128px; height: 128px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .np2-rise, .np2-blob, .np2-live, .np2-sk { animation: none !important; }
