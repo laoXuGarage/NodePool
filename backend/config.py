@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 
 APP_NAME = "NodePool"
-VERSION = "v1.037"
+VERSION = "v1.038"
 
 REPO_URL = "https://github.com/laoXuGarage/NodePool"
 UPDATE_CHECK_URL = "https://api.github.com/repos/laoXuGarage/NodePool/releases/latest"
@@ -26,6 +26,9 @@ MIHOMO_BIN = os.getenv("NODEPOOL_MIHOMO_BIN", "/usr/local/bin/mihomo")
 MIHOMO_API = os.getenv("NODEPOOL_MIHOMO_API", "http://127.0.0.1:9090")
 MIHOMO_BASE_PORT = int(os.getenv("NODEPOOL_MIHOMO_BASE_PORT", "31000"))
 MIHOMO_BATCH = int(os.getenv("NODEPOOL_MIHOMO_BATCH", "80"))
+
+# 优质节点口径：最近一轮检测有通过业务，且通过业务的平均延迟 ≤ 该值（ms）。
+PREMIUM_LATENCY_MS = int(os.getenv("NODEPOOL_PREMIUM_LATENCY_MS", "250"))
 
 # One fixed client identity: airports score/risk-control repeated UA switching, and
 # Clash-family clients get the most complete node list from most panels.

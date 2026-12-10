@@ -5,7 +5,7 @@ from backend.api import auth
 from backend.api.deps import protected
 from backend.api.routers import (airports, auth as auth_router, detect, groups, nodes,
                                  publish, settings as settings_router, speed, sub, system)
-from backend import score_aggregate
+from backend import config, score_aggregate
 from backend.database import db
 from backend.detect import service as detect_service
 from backend.publish import builder
@@ -32,17 +32,32 @@ async def runtime():
     return detect_service.state.as_dict()
 
 
+def premium_node_count(pool_ids: set, results: dict, threshold_ms: int) -> int:
+    """优质节点数：启用机场内、最近一轮有通过业务、且通过业务平均延迟 ≤ 阈值。"""
+    count = 0
+    for nid, per in results.items():
+        if nid not in pool_ids:
+            continue
+        lat = [v["latency_ms"] for v in per.values()
+               if v["ok"] and v["latency_ms"] is not None]
+        if lat and sum(lat) / len(lat) <= threshold_ms:
+            count += 1
+    return count
+
+
 @api.get("/dashboard", dependencies=protected)
 async def dashboard(days: int = 7):
-    pool = ("SELECT COUNT(*) AS c FROM nodes n JOIN airports a ON a.id=n.airport_id "
-            "WHERE a.enabled=1")
-    nodes_total = db.row(pool)["c"]
+    pool_ids = {r["id"] for r in db.rows(
+        "SELECT n.id FROM nodes n JOIN airports a ON a.id=n.airport_id WHERE a.enabled=1")}
+    nodes_total = len(pool_ids)
     results = builder.latest_results()
     # A node is "available" when at least one business passed its newest result.
     available_nodes = {nid for nid, per in results.items()
                        if any(v["ok"] for v in per.values())}
     available = len(available_nodes)
     unavailable = max(0, nodes_total - available)
+    # 优质节点：启用机场内、最近一轮有通过业务、且通过业务平均延迟 ≤ 阈值。
+    premium = premium_node_count(pool_ids, results, config.PREMIUM_LATENCY_MS)
     selected, stats = builder.collect_nodes()
 
     airports_rows = db.rows(
@@ -63,10 +78,9 @@ async def dashboard(days: int = 7):
     enabled_airports = [a for a in airports_rows if a["enabled"]]
     return {
         "nodes_total": nodes_total,
-        "nodes_available": available,
+        "nodes_premium": premium,
         "nodes_qualified": len(selected),
         "nodes_unavailable": unavailable,
-        "nodes_unknown": 0,
         "selected": len(selected),
         "skip": stats.get("skipped", {}),
         "runtime": detect_service.state.as_dict(),
