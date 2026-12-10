@@ -204,7 +204,7 @@ onUnmounted(() => {
     </div>
 
     <template v-else>
-      <!-- 指标卡：全部来自现有字段 -->
+      <!-- 指标卡：总数 / 优质 / 入选 / 未通过 -->
       <section class="np2-kpis" aria-label="关键指标">
         <article class="np2-card np2-kpi gold np2-rise" style="animation-delay:.06s">
           <div class="np2-kpi-label">节点总数</div>
@@ -220,21 +220,21 @@ onUnmounted(() => {
           </div>
         </article>
         <article class="np2-card np2-kpi ink np2-rise" style="animation-delay:.14s">
-          <div class="np2-kpi-label">已入选订阅</div>
-          <div class="np2-kpi-value"><NpCountUp :value="data?.nodes_qualified ?? 0" /></div>
-          <div class="np2-kpi-hint">可对外下发</div>
-          <span class="np2-kpi-trend">当前缓存池</span>
+          <div class="np2-kpi-label">优质节点</div>
+          <div class="np2-kpi-value"><NpCountUp :value="data?.nodes_premium ?? 0" /></div>
+          <div class="np2-kpi-hint">检测通过 · 平均延迟 ≤250ms</div>
+          <span class="np2-kpi-trend">低延迟</span>
           <div class="np2-kpi-ico" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 6 9 17l-5-5" /></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2Z" /></svg>
           </div>
         </article>
         <article class="np2-card np2-kpi plain np2-rise" style="animation-delay:.22s">
-          <div class="np2-kpi-label">有业务标签</div>
-          <div class="np2-kpi-value"><NpCountUp :value="data?.nodes_available ?? 0" /></div>
-          <div class="np2-kpi-hint">至少一个业务通过</div>
-          <span class="np2-kpi-trend muted">检测通过</span>
+          <div class="np2-kpi-label">已入选订阅</div>
+          <div class="np2-kpi-value"><NpCountUp :value="data?.nodes_qualified ?? 0" /></div>
+          <div class="np2-kpi-hint">可对外下发</div>
+          <span class="np2-kpi-trend muted">当前缓存池</span>
           <div class="np2-kpi-ico" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10" /></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 6 9 17l-5-5" /></svg>
           </div>
         </article>
         <article class="np2-card np2-kpi plain np2-rise" style="animation-delay:.3s">
