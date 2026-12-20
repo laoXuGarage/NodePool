@@ -89,6 +89,8 @@ class SettingsIn(BaseModel):
     speed_connect_timeout: Optional[float] = Field(default=None, ge=3, le=30)
     speed_total_timeout: Optional[float] = Field(default=None, ge=8, le=60)
     speed_retry: Optional[int] = Field(default=None, ge=0, le=2)
+    speed_early_stop_seconds: Optional[float] = Field(default=None, ge=0, le=30)
+    speed_fail_fast_seconds: Optional[float] = Field(default=None, ge=0, le=30)
     speed_schedule_enabled: Optional[bool] = None
     speed_timezone: Optional[str] = Field(default=None, max_length=64)
     speed_window_start: Optional[str] = Field(default=None, pattern=r"^[0-2][0-9]:[0-5][0-9]$")

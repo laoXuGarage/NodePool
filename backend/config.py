@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 
 APP_NAME = "NodePool"
-VERSION = "v1.039"
+VERSION = "v1.040"
 
 REPO_URL = "https://github.com/laoXuGarage/NodePool"
 UPDATE_CHECK_URL = "https://api.github.com/repos/laoXuGarage/NodePool/releases/latest"
@@ -135,23 +135,25 @@ DEFAULT_SETTINGS = {
     "speed_primary_sources": "3",
     "speed_connections": "4",
     "speed_parallel_nodes": "4",
-    "speed_warmup_seconds": "2",
+    "speed_warmup_seconds": "1",
     "speed_sample_seconds": "10",
-    "speed_connect_timeout": "8",
-    "speed_total_timeout": "20",
-    "speed_retry": "1",
+    "speed_connect_timeout": "5",
+    "speed_total_timeout": "12",
+    "speed_retry": "0",
+    "speed_early_stop_seconds": "2",
+    "speed_fail_fast_seconds": "4",
     "speed_schedule_enabled": "1",
     "speed_timezone": "Asia/Shanghai",
     "speed_window_start": "18:00",
     "speed_window_end": "23:30",
-    "speed_schedule_every_days": "1",
+    "speed_schedule_every_days": "3",
     "speed_schedule_last_date": "",
-    "speed_traffic_limit_mb": "50",
-    "speed_rate_limit_mb_s": "0",
-    "speed_result_ttl_days": "3",
+    "speed_traffic_limit_mb": "16",
+    "speed_rate_limit_mb_s": "10",
+    "speed_result_ttl_days": "4",
     # 四档速度阈值，单位 MB/s（512 KB/s = 0.5 MB/s）
-    "speed_grade_excellent": "5",
-    "speed_grade_good": "2",
+    "speed_grade_excellent": "3",
+    "speed_grade_good": "1.2",
     "speed_grade_poor": "0.5",
 }
 

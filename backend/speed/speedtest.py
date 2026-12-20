@@ -12,6 +12,7 @@ import re
 import socket
 import statistics
 import time
+from collections import deque
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
@@ -62,6 +63,7 @@ class WorkerSample:
     message: str | None = None
     range_limited: bool = False
     traffic_limited: bool = False
+    early_stopped: bool = False
 
 
 @dataclass
@@ -84,7 +86,80 @@ class SourceResult:
     confidence: str = "none"
     range_limited: bool = False
     traffic_limited: bool = False
+    early_stop: str | None = None
     samples: list[dict] = field(default_factory=list)
+
+
+class EarlyStop:
+    """节点级速率闸门：跨连接共享的滑动窗口判定。
+
+    四条连接各自下载同一测速源的不同区间，但速率判定必须以「节点合计」为准，
+    所以这里维护一个所有连接共同喂入的字节计数，只在测量阶段（预热之后）生效。
+
+    * fast：最近 ``fast_seconds`` 秒的合计速率 ≥ ``fast_bps``，说明该节点已经
+      达到优档，继续跑下去只是在烧流量 —— 立即收工。
+    * slow：最近 ``slow_seconds`` 秒的合计速率一直低于 ``slow_bps``，说明该节点
+      确实是低带宽，不必跑满采样窗。
+
+    两个判定都用滑动窗口，而不是「整段平均」，避免开局突发把慢节点误判成快节点。
+    """
+
+    def __init__(self, fast_mb_s: float = 0.0, slow_mb_s: float = 0.0,
+                 fast_seconds: float = 2.0, slow_seconds: float = 4.0):
+        self.fast_bps = max(0.0, fast_mb_s) * 1048576.0
+        self.slow_bps = max(0.0, slow_mb_s) * 1048576.0
+        self.fast_seconds = max(0.0, fast_seconds)
+        self.slow_seconds = max(0.0, slow_seconds)
+        self.window = max(self.fast_seconds, self.slow_seconds)
+        self.enabled = (self.fast_bps > 0 and self.fast_seconds > 0) or (
+            self.slow_bps > 0 and self.slow_seconds > 0)
+        self.points: deque[tuple[float, int]] = deque()
+        self.total = 0
+        self.start: float | None = None
+        self.reason: str | None = None
+
+    def _rate_since(self, stamp: float, seconds: float) -> float | None:
+        """Average rate over the last ``seconds``, anchored on a real data point."""
+        cutoff = stamp - seconds
+        base = None
+        for point in self.points:
+            if point[0] >= cutoff:
+                base = point
+                break
+        if base is None:
+            base = self.points[0]
+        span = stamp - base[0]
+        if span <= 0:
+            return None
+        return (self.total - base[1]) / span
+
+    def feed(self, nbytes: int) -> None:
+        if not self.enabled or self.reason or nbytes <= 0:
+            return
+        stamp = time.perf_counter()
+        if self.start is None:
+            self.start = stamp
+        self.total += nbytes
+        self.points.append((stamp, self.total))
+        # Keep one anchor point at least `window` seconds old, drop the rest.
+        while len(self.points) > 1 and stamp - self.points[1][0] >= self.window:
+            self.points.popleft()
+        elapsed = stamp - self.start
+        # 1% 容差：真实链路的速度是连续值，正好压在阈值上的节点如果因为
+        # 采样抖动差 0.02 MB/s 就白跑满全程，而档位仍按实测值判定，不会误升档。
+        if self.fast_bps > 0 and elapsed >= self.fast_seconds:
+            rate = self._rate_since(stamp, self.fast_seconds)
+            if rate is not None and rate >= self.fast_bps * 0.99:
+                self.reason = "fast"
+                return
+        if self.slow_bps > 0 and elapsed >= self.slow_seconds:
+            rate = self._rate_since(stamp, self.slow_seconds)
+            if rate is not None and rate < self.slow_bps:
+                self.reason = "slow"
+
+    @property
+    def stopped(self) -> bool:
+        return self.reason is not None
 
 
 def now() -> str:
@@ -390,7 +465,8 @@ async def _confirm_source_failure(source: dict) -> bool:
 async def _worker(client: httpx.AsyncClient, url: str, window: tuple[int, int],
                   warmup: float, sample: float, conn_timeout: float,
                   total_deadline: float, max_bytes: int | None = None,
-                  rate_bytes_per_s: float | None = None) -> WorkerSample:
+                  rate_bytes_per_s: float | None = None,
+                  gate: "EarlyStop | None" = None) -> WorkerSample:
     start, end = window
     request = client.build_request("GET", url, headers={"Range": f"bytes={start}-{end}"})
     marks = _timings(request)
@@ -403,6 +479,7 @@ async def _worker(client: httpx.AsyncClient, url: str, window: tuple[int, int],
     last_data = None
     range_limited = False
     traffic_limited = False
+    early_stopped = False
     try:
         response = await client.send(request, stream=True)
         status = response.status_code
@@ -464,6 +541,11 @@ async def _worker(client: httpx.AsyncClient, url: str, window: tuple[int, int],
                 measured_bytes += len(chunk)
             else:
                 measured_bytes += len(chunk)
+            if gate is not None:
+                gate.feed(len(chunk))
+                if gate.stopped:
+                    early_stopped = True
+                    break
             if traffic_limited:
                 break
             if measure_start is not None and last_data - measure_start >= sample:
@@ -479,6 +561,12 @@ async def _worker(client: httpx.AsyncClient, url: str, window: tuple[int, int],
                                 ttfb_ms=ttfb, range_limited=True, traffic_limited=traffic_limited,
                                 message="预热阶段区间已耗尽，按整段平均计算")
         seconds = max(1e-6, (last_data or measure_start) - measure_start)
+        # 预算在预热期就被极快节点吃光时，测量窗口会趋近 0 秒，直接相除会算出
+        # 天文数字（历史上出现过 2.6 万 MB/s 的假值）。窗口过短就退回整段平均，
+        # 宁可用含预热的保守值，也不要造出一个不存在的「优」。
+        if seconds < 0.3 and last_data:
+            seconds = max(1e-6, last_data - began)
+            measured_bytes = total_bytes
         mbps = measured_bytes * 8 / seconds / 1e6 if measured_bytes else 0.0
         mb_s = measured_bytes / seconds / 1048576 if measured_bytes else 0.0
         return WorkerSample(True, bytes=measured_bytes, traffic_bytes=total_bytes, seconds=round(seconds, 3),
@@ -486,7 +574,7 @@ async def _worker(client: httpx.AsyncClient, url: str, window: tuple[int, int],
                             single_mb_per_s=round(mb_s, 3), status_code=status,
                             range_ok=True, connect_ms=connect_ms, tls_ms=tls_ms,
                             ttfb_ms=ttfb, range_limited=range_limited,
-                            traffic_limited=traffic_limited)
+                            traffic_limited=traffic_limited, early_stopped=early_stopped)
     except httpx.HTTPError as exc:
         return WorkerSample(False, error_type="node_connect",
                             message=f"代理连接失败：{type(exc).__name__}")
@@ -511,9 +599,10 @@ async def _test_source(source: dict, proxy_port: int, node: dict,
     per_worker_rate = (overall_rate / len(windows)) if overall_rate > 0 and windows else None
     proxy = f"socks5://127.0.0.1:{proxy_port}"
     client = _client(proxy, conn_timeout)
+    gate = _make_gate(settings)
     try:
         tasks = [_worker(client, source["url"], w, warmup, sample, conn_timeout,
-                         total_timeout, per_worker, per_worker_rate) for w in windows]
+                         total_timeout, per_worker, per_worker_rate, gate) for w in windows]
         results = await asyncio.wait_for(asyncio.gather(*tasks, return_exceptions=True),
                                          timeout=total_timeout)
     except asyncio.TimeoutError:
@@ -553,10 +642,16 @@ async def _test_source(source: dict, proxy_port: int, node: dict,
     single_mb = _median([w.single_mb_per_s for w in workers if w.single_mb_per_s is not None])
     range_limited = any(w.range_limited for w in workers)
     traffic_limited = any(w.traffic_limited for w in workers)
-    confidence = "normal" if len(workers) >= 3 and seconds >= sample * 0.5 else "low"
+    early_stop = gate.reason if gate is not None and gate.stopped else None
+    enough_window = seconds >= sample * 0.5 or early_stop == "fast"
+    confidence = "normal" if len(workers) >= 3 and enough_window else "low"
     note = "区间提前耗尽，按实际字节与时间计算" if range_limited else None
     if traffic_limited:
         note = "达到单节点流量上限，按已下载的有效数据计算"
+    if early_stop == "fast":
+        note = f"已达标（≥{settings.get('excellent', 0):g} MB/s），提前结束测速"
+    elif early_stop == "slow":
+        note = "速率持续低于门槛，提前结束测速"
     return SourceResult(
         source, True, bytes=traffic_bytes, seconds=round(seconds, 3),
         single_mbps=single, multi_mbps=multi, single_mb_per_s=single_mb,
@@ -564,9 +659,22 @@ async def _test_source(source: dict, proxy_port: int, node: dict,
         connect_ms=workers[0].connect_ms, tls_ms=workers[0].tls_ms,
         ttfb_ms=workers[0].ttfb_ms, confidence=confidence,
         range_limited=range_limited, traffic_limited=traffic_limited,
+        early_stop=early_stop,
         message=note,
         samples=[asdict(w) for w in workers],
     )
+
+
+def _make_gate(settings: dict) -> EarlyStop | None:
+    """Build the shared early-stop gate; returns None when both rules are off."""
+    fast_seconds = float(settings.get("early_stop_seconds") or 0)
+    slow_seconds = float(settings.get("fail_fast_seconds") or 0)
+    # 早停判定留 3% 余量：闸门看的是最近 2 秒，最终成绩还要算上起步爬坡，
+    # 贴着阈值就停会让「提前收工」的节点最后刚好掉到良档，白白少测一个源。
+    fast_mb = float(settings.get("excellent") or 0) * 1.03 if fast_seconds > 0 else 0.0
+    slow_mb = float(settings.get("poor") or 0) * 0.6 if slow_seconds > 0 else 0.0
+    gate = EarlyStop(fast_mb, slow_mb, fast_seconds or 2.0, slow_seconds or 4.0)
+    return gate if gate.enabled else None
 
 
 def _settings() -> dict:
@@ -583,6 +691,11 @@ def _settings() -> dict:
         "traffic_limit_bytes": limit_mb * 1024 * 1024,
         "rate_limit_bytes_per_s": max(0.0, float(db.get("speed_rate_limit_mb_s", "0") or 0)) * 1048576,
         "ttl_days": max(1, min(db.get_int("speed_result_ttl_days", 3), 30)),
+        # 早停/快停：达到优档阈值即收工，长期低于差档门槛也提前结束。
+        "early_stop_seconds": max(0.0, min(float(db.get("speed_early_stop_seconds", "2") or 0), 30)),
+        "fail_fast_seconds": max(0.0, min(float(db.get("speed_fail_fast_seconds", "4") or 0), 30)),
+        "excellent": grade_thresholds()["excellent"],
+        "poor": grade_thresholds()["poor"],
     }
 
 
@@ -659,11 +772,15 @@ async def run_node(node_id: int, source_ids: list[int] | None = None,
         source_errors = 0
         samples_bytes = 0
         consumed_bytes = 0
+        early_resolved = False
+        slow_sources = 0
         max_attempts = min(len(sources), settings["primary"] + 2)
         db.execute("UPDATE speed_runs SET sources_total=? WHERE id=?",
                    (max_attempts, run_id))
         for index, source in enumerate(sources):
             if attempts >= max_attempts or len(valid) >= settings["primary"]:
+                break
+            if early_resolved or slow_sources >= 2:
                 break
             if remaining <= 256 * 1024:
                 break
@@ -692,6 +809,13 @@ async def run_node(node_id: int, source_ids: list[int] | None = None,
                 break
             if result.ok:
                 valid.append(result)
+                # 一个源就测出优档水平：等级已经确定，不再消耗后续源的流量。
+                # 以最终实测值为准，而不是以闸门触发为准 —— 早停只看最近两秒，
+                # 整段平均掉到良档时仍要多测一个源交叉验证。
+                if result.multi_mb_per_s is not None and result.multi_mb_per_s >= settings["excellent"]:
+                    early_resolved = True
+                elif result.early_stop == "slow":
+                    slow_sources += 1
             elif result.error_type in ("node_connect", "node_interrupted"):
                 node_errors += 1
             else:
@@ -716,12 +840,16 @@ async def run_node(node_id: int, source_ids: list[int] | None = None,
             single_mbps = _median([r.single_mbps for r in valid if r.single_mbps is not None])
             seconds = max((r.seconds for r in valid), default=0)
             connect_ms = _median([r.connect_ms for r in valid if r.connect_ms is not None])
-            confidence = "normal" if sources_ok >= 2 else "low"
-            status = "ok" if sources_ok >= 2 else "partial"
+            confidence = "normal" if (sources_ok >= 2 or early_resolved) else "low"
+            status = "ok" if (sources_ok >= 2 or early_resolved) else "partial"
             grade = grade_for(multi_mb)
             note = f"{sources_ok}/{attempts} 个测速源有效"
-            if sources_ok == 1:
+            if sources_ok == 1 and not early_resolved:
                 note += "（低可信度）"
+            if early_resolved:
+                note += f"；已达优档阈值（≥{settings['excellent']:g} MB/s）提前收工"
+            elif slow_sources >= 2:
+                note += "；两个源均持续低于门槛，提前收工"
             if remaining <= 256 * 1024:
                 note += "；达到单节点流量上限"
             db.execute(
@@ -894,15 +1022,31 @@ def speed_map() -> dict[int, dict]:
     return out
 
 
-def eligible_node_ids(new_only: bool = False) -> list[int]:
-    """Airport enabled + not speed-excluded; optionally without a fresh valid result."""
+def eligible_node_ids(new_only: bool = False, refresh_days: float | None = None) -> list[int]:
+    """Airport enabled + not speed-excluded.
+
+    new_only=True 时只返回「该刷新」的节点：从未有有效结果，或最近一次有效结果
+    已满 refresh_days 天（默认取 speed_schedule_every_days）。刷新周期只看执行
+    频率，不受结果有效期影响——有效期只决定标签什么时候变灰。
+    """
     sql = """SELECT n.id FROM nodes n JOIN airports a ON a.id=n.airport_id
              WHERE a.enabled=1 AND a.speed_excluded=0"""
     sql += " ORDER BY n.id"
     ids = [r["id"] for r in db.rows(sql)]
     if new_only:
-        fresh = latest_valid_by_node(ttl_days=_settings()["ttl_days"])
-        ids = [node_id for node_id in ids if node_id not in fresh]
+        if refresh_days is None:
+            refresh_days = max(1, min(db.get_int("speed_schedule_every_days", 3), 30))
+        latest = latest_valid_by_node()
+        due: list[int] = []
+        for node_id in ids:
+            run = latest.get(node_id)
+            if not run:
+                due.append(node_id)
+                continue
+            age = _run_age_days(run.get("finished_at") or run.get("started_at"))
+            if age is None or age >= refresh_days:
+                due.append(node_id)
+        ids = due
     return ids
 
 

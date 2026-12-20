@@ -412,7 +412,7 @@ class SpeedQueue:
                         ttl = speedtest._settings()["ttl_days"]
                         db.append_log("INFO", "测速",
                                       f"{len(expired)} 个节点的测速结果已超过 {ttl} 天有效期，"
-                                      "本轮定时测速将自动补测；有效期内的节点不重复测速")
+                                      "标签暂按过期显示；定时轮只刷新满期节点")
                     db.set_setting("speed_expiry_log_date", today)
                 if db.get("speed_enabled", "1") != "1":
                     continue
@@ -433,12 +433,18 @@ class SpeedQueue:
                             continue
                     except ValueError:
                         pass
-                # 只补测没有有效结果或结果已过有效期的节点；
-                # 结果仍在有效期内的节点不在定时轮中重复测速。
-                node_ids = speedtest.eligible_node_ids(new_only=True)
+                # 只补测「从未有有效结果」或「结果已满刷新周期」的节点；
+                # 有效期只决定标签显示，不再参与是否刷新。
+                node_ids = speedtest.eligible_node_ids(new_only=True, refresh_days=every)
                 if not node_ids:
-                    db.append_log("INFO", "测速", "定时计划没有需要测速的节点（结果均在有效期内）")
-                    db.set_setting("speed_schedule_last_date", window_date)
+                    # 刷新周期还没到齐：本轮不写 last_date，让窗口内继续等待节点满期，
+                    # 只记一条当日日志避免每 20 秒刷屏。
+                    if db.get("speed_schedule_noop_date") != window_date:
+                        ttl = speedtest._settings()["ttl_days"]
+                        db.append_log("INFO", "测速",
+                                      f"定时轮暂无需刷新的节点（未满 {every} 天刷新周期，"
+                                      f"结果有效期 {ttl} 天）")
+                        db.set_setting("speed_schedule_noop_date", window_date)
                     continue
                 left = max(time.time(), current.timestamp())
                 right = end.timestamp()

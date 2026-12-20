@@ -16,6 +16,7 @@ const speedForm = ref({})
 const speedSources = ref([])
 const speedChecking = ref(false)
 const speedSaving = ref(false)
+const speedResetting = ref(false)
 const speedOverview = ref({})
 const speedAirports = ref([])
 const speedNodes = ref([])
@@ -122,6 +123,23 @@ async function refreshSpeedStatus(silent = false) {
 function speedNumber(key) { return Number(speedForm.value[key]) }
 function shortTs(ts) { const full = formatTs(ts); return full === '—' ? full : full.slice(5, 16) }
 
+async function resetSpeed() {
+  try {
+    await ElMessageBox.confirm(
+      '将把测速面板上的全部设置恢复为默认值：开关、执行频率、流量上限、限速、时间窗口、有效期、并发连接、并行节点、预热、采样、超时、重试、早停、四档阈值。当前自定义数值会丢失。确定重置吗？',
+      '重置全部测速设置',
+      { type: 'warning', confirmButtonText: '重置', cancelButtonText: '取消' }
+    )
+  } catch { return }
+  speedResetting.value = true
+  try {
+    await api.post('/api/settings/reset-speed', {})
+    ElMessage.success('测速设置已恢复默认值')
+    await loadSpeed()
+  } catch (e) { ElMessage.error(e.message) }
+  finally { speedResetting.value = false }
+}
+
 async function saveSpeed() {
   speedSaving.value = true
   try {
@@ -141,6 +159,8 @@ async function saveSpeed() {
       speed_connect_timeout: speedNumber('speed_connect_timeout'),
       speed_total_timeout: speedNumber('speed_total_timeout'),
       speed_retry: speedNumber('speed_retry'),
+      speed_early_stop_seconds: speedNumber('speed_early_stop_seconds'),
+      speed_fail_fast_seconds: speedNumber('speed_fail_fast_seconds'),
       speed_grade_excellent: speedNumber('speed_grade_excellent'),
       speed_grade_good: speedNumber('speed_grade_good'),
       speed_grade_poor: speedNumber('speed_grade_poor')
@@ -327,6 +347,7 @@ onUnmounted(() => {
           排队 {{ (speedOverview.queue?.counts?.queued || 0) + (speedOverview.queue?.counts?.waiting || 0) }} ·
           近 24 小时有效 {{ speedOverview.runs_ok_24h || 0 }}
         </span>
+        <el-button size="small" :loading="speedResetting" @click="resetSpeed">重置参数</el-button>
         <el-button size="small" type="primary" :loading="speedSaving" @click="saveSpeed">保存测速设置</el-button>
       </div>
       <div class="np-muted speed-desc">
@@ -367,42 +388,44 @@ onUnmounted(() => {
               计划与流量
               <span class="speed-subhead-note">北京时间 · 频率 1 = 每天，2 = 隔 2 天</span>
             </div>
-            <el-form-item label="启用下载测速">
-              <el-switch v-model="speedForm.speed_enabled" active-value="1" inactive-value="0" />
-            </el-form-item>
-            <el-form-item label="定时测速">
-              <el-switch v-model="speedForm.speed_schedule_enabled" active-value="1" inactive-value="0" />
-            </el-form-item>
-            <el-form-item label="执行频率">
-              <el-input-number v-model="speedForm.speed_schedule_every_days" :min="1" :max="30"
-                               class="speed-num" />
-            </el-form-item>
-            <el-form-item label="流量上限 MB">
-              <el-input-number v-model="speedForm.speed_traffic_limit_mb" :min="1" :max="1024"
-                               :step="10" class="speed-num" />
-            </el-form-item>
-            <el-form-item label="限速 MB/s">
-              <el-input-number v-model="speedForm.speed_rate_limit_mb_s" :min="0" :max="1024"
-                               :step="1" class="speed-num" />
-            </el-form-item>
+            <div class="speed-field-grid">
+              <el-form-item label="启用下载测速">
+                <el-switch v-model="speedForm.speed_enabled" active-value="1" inactive-value="0" />
+              </el-form-item>
+              <el-form-item label="定时测速">
+                <el-switch v-model="speedForm.speed_schedule_enabled" active-value="1" inactive-value="0" />
+              </el-form-item>
+              <el-form-item label="执行频率">
+                <el-input-number v-model="speedForm.speed_schedule_every_days" :min="1" :max="30"
+                                 class="speed-num" />
+              </el-form-item>
+              <el-form-item label="流量上限 MB">
+                <el-input-number v-model="speedForm.speed_traffic_limit_mb" :min="1" :max="1024"
+                                 :step="2" class="speed-num" />
+              </el-form-item>
+              <el-form-item label="限速 MB/s">
+                <el-input-number v-model="speedForm.speed_rate_limit_mb_s" :min="0" :max="1024"
+                                 :step="1" class="speed-num" />
+              </el-form-item>
+              <el-form-item label="有效期 天">
+                <el-input-number v-model="speedForm.speed_result_ttl_days" :min="1" :max="30"
+                                 class="speed-num" />
+              </el-form-item>
+              <el-form-item label="开始时间">
+                <el-time-picker v-model="speedForm.speed_window_start" format="HH:mm"
+                                value-format="HH:mm" placeholder="18:00" style="width:100%" />
+              </el-form-item>
+              <el-form-item label="结束时间">
+                <el-time-picker v-model="speedForm.speed_window_end" format="HH:mm"
+                                value-format="HH:mm" placeholder="23:30" style="width:100%" />
+              </el-form-item>
+            </div>
             <div class="speed-cap-note">
               执行频率：每隔 N 天在测速窗口内跑一轮定时测速；有效期：已有测速结果的保鲜天数，期内不重复测速，到期后由定时轮自动补测。手动「全部重新测速」会强制刷新所有节点。
             </div>
             <div class="speed-cap-note">
               流量上限：完整测完的地址才计入额度，失败或未跑完不占额度。限速填 0 表示不限制测速速率。
             </div>
-            <el-form-item label="开始时间">
-              <el-time-picker v-model="speedForm.speed_window_start" format="HH:mm"
-                              value-format="HH:mm" placeholder="18:00" style="width:100%" />
-            </el-form-item>
-            <el-form-item label="结束时间">
-              <el-time-picker v-model="speedForm.speed_window_end" format="HH:mm"
-                              value-format="HH:mm" placeholder="23:30" style="width:100%" />
-            </el-form-item>
-            <el-form-item label="有效期 天">
-              <el-input-number v-model="speedForm.speed_result_ttl_days" :min="1" :max="30"
-                               class="speed-num" />
-            </el-form-item>
           </section>
 
           <section class="speed-config-panel">
@@ -410,27 +433,38 @@ onUnmounted(() => {
               测速参数
               <span class="speed-subhead-note">独立于节点检测 · 并行节点 / 每源连接数</span>
             </div>
-            <el-form-item label="并行节点">
-              <el-input-number v-model="speedForm.speed_parallel_nodes" :min="1" :max="8" class="speed-num" />
-            </el-form-item>
-            <el-form-item label="并发连接">
-              <el-input-number v-model="speedForm.speed_connections" :min="1" :max="8" class="speed-num" />
-            </el-form-item>
-            <el-form-item label="预热（秒）">
-              <el-input-number v-model="speedForm.speed_warmup_seconds" :min="0" :max="5" :step="0.5" class="speed-num" />
-            </el-form-item>
-            <el-form-item label="采样（秒）">
-              <el-input-number v-model="speedForm.speed_sample_seconds" :min="3" :max="30" class="speed-num" />
-            </el-form-item>
-            <el-form-item label="连接超时">
-              <el-input-number v-model="speedForm.speed_connect_timeout" :min="3" :max="30" class="speed-num" />
-            </el-form-item>
-            <el-form-item label="单源超时">
-              <el-input-number v-model="speedForm.speed_total_timeout" :min="8" :max="60" class="speed-num" />
-            </el-form-item>
-            <el-form-item label="失败重试">
-              <el-input-number v-model="speedForm.speed_retry" :min="0" :max="2" class="speed-num" />
-            </el-form-item>
+            <div class="speed-field-grid">
+              <el-form-item label="并行节点">
+                <el-input-number v-model="speedForm.speed_parallel_nodes" :min="1" :max="8" class="speed-num" />
+              </el-form-item>
+              <el-form-item label="并发连接">
+                <el-input-number v-model="speedForm.speed_connections" :min="1" :max="8" class="speed-num" />
+              </el-form-item>
+              <el-form-item label="预热（秒）">
+                <el-input-number v-model="speedForm.speed_warmup_seconds" :min="0" :max="5" :step="0.5" class="speed-num" />
+              </el-form-item>
+              <el-form-item label="采样（秒）">
+                <el-input-number v-model="speedForm.speed_sample_seconds" :min="3" :max="30" class="speed-num" />
+              </el-form-item>
+              <el-form-item label="连接超时">
+                <el-input-number v-model="speedForm.speed_connect_timeout" :min="3" :max="30" class="speed-num" />
+              </el-form-item>
+              <el-form-item label="单源超时">
+                <el-input-number v-model="speedForm.speed_total_timeout" :min="8" :max="60" class="speed-num" />
+              </el-form-item>
+              <el-form-item label="达标早停（秒）">
+                <el-input-number v-model="speedForm.speed_early_stop_seconds" :min="0" :max="30" :step="0.5" class="speed-num" />
+              </el-form-item>
+              <el-form-item label="低速快停（秒）">
+                <el-input-number v-model="speedForm.speed_fail_fast_seconds" :min="0" :max="30" :step="0.5" class="speed-num" />
+              </el-form-item>
+              <el-form-item label="失败重试">
+                <el-input-number v-model="speedForm.speed_retry" :min="0" :max="2" class="speed-num" />
+              </el-form-item>
+            </div>
+            <div class="speed-cap-note">
+              达标早停：连续 N 秒速率达到「优」阈值即收尾，不再跑满采样；低速快停：连续 N 秒低于「差」阈值六成时提前结束。填 0 关闭对应规则。
+            </div>
           </section>
         </div>
 
@@ -694,6 +728,19 @@ onUnmounted(() => {
 .speed-config-panel :deep(.el-form-item) {
   margin-bottom: 6px;
 }
+/* 字段两列并排：短参数左右配对，避免单行只占左边一小块、右侧大片留白 */
+.speed-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+@media (min-width: 1025px) {
+  /* 宽屏本来就左右分两栏，每栏再拆两列会太挤 */
+  .speed-config-panel .speed-field-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) {
+  .speed-field-grid { grid-template-columns: 1fr; }
+}
 .speed-subhead-note {
   font-weight: 400;
   font-size: 11px;
@@ -823,7 +870,7 @@ onUnmounted(() => {
 @media (max-width: 1100px) {
   .np-quad { grid-template-columns: 1fr; }
 }
-@media (max-width: 1280px) {
+@media (max-width: 1024px) {
   .speed-config-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 768px) {
